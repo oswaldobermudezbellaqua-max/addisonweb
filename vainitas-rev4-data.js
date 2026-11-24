@@ -1,4 +1,4 @@
-/* Base Rev. 4 · avance integral de control al 19/11/2026. */
+/* Presupuesto ADD-LV-PPT-04 Rev. 4 y base de avance integral. */
 window.LV4_DATA = {
   "start": "2026-10-05",
   "cut": "2026-11-19",
@@ -11,10 +11,12 @@ window.LV4_DATA = {
       "qty": 75.46,
       "field": 75.46,
       "weight": 1.201106399346379,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 1.201106399346379,
       "group": "civil",
-      "legacy": 1
+      "legacy": 1,
+      "codigoPresupuesto": "E311110150",
+      "monto": 7018.53
     },
     {
       "id": 2,
@@ -26,7 +28,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6575297225891678,
       "opening": 0.1085089788844053,
       "group": "civil",
-      "legacy": 2
+      "legacy": 2,
+      "codigoPresupuesto": "E319100000",
+      "monto": 634.06
     },
     {
       "id": 3,
@@ -38,7 +42,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6157142857142857,
       "opening": 4.244943609249662,
       "group": "civil",
-      "legacy": 3
+      "legacy": 3,
+      "codigoPresupuesto": "E351120210",
+      "monto": 24804.85
     },
     {
       "id": 4,
@@ -50,7 +56,9 @@ window.LV4_DATA = {
       "supplyShare": 0.48204709308520083,
       "opening": 1.6653114595825018,
       "group": "civil",
-      "legacy": 4
+      "legacy": 4,
+      "codigoPresupuesto": "E323000125",
+      "monto": 9731.06
     },
     {
       "id": 5,
@@ -62,7 +70,9 @@ window.LV4_DATA = {
       "supplyShare": 0.42656456242535984,
       "opening": 0.1911322874126059,
       "group": "civil",
-      "legacy": 5
+      "legacy": 5,
+      "codigoPresupuesto": "E324000125",
+      "monto": 1116.86
     },
     {
       "id": 6,
@@ -74,7 +84,9 @@ window.LV4_DATA = {
       "supplyShare": 0.48204709308520083,
       "opening": 2.0353810531199765,
       "group": "civil",
-      "legacy": 6
+      "legacy": 6,
+      "codigoPresupuesto": "E325000125",
+      "monto": 11893.52
     },
     {
       "id": 7,
@@ -86,7 +98,9 @@ window.LV4_DATA = {
       "supplyShare": 0.42653068393381965,
       "opening": 0.3577839114346586,
       "group": "civil",
-      "legacy": 7
+      "legacy": 7,
+      "codigoPresupuesto": "E331100125",
+      "monto": 2090.67
     },
     {
       "id": 8,
@@ -98,7 +112,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6419047619047619,
       "opening": 0.5175080467880667,
       "group": "civil",
-      "legacy": null
+      "legacy": null,
+      "codigoPresupuesto": "E341010111",
+      "monto": 3024
     },
     {
       "id": 9,
@@ -110,7 +126,9 @@ window.LV4_DATA = {
       "supplyShare": 0.649492483618142,
       "opening": 0.20778187665599582,
       "group": "civil",
-      "legacy": 8
+      "legacy": 8,
+      "codigoPresupuesto": "E341010112",
+      "monto": 1214.15
     },
     {
       "id": 10,
@@ -122,7 +140,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6186513278668462,
       "opening": 1.5750812619406338,
       "group": "civil",
-      "legacy": 9
+      "legacy": 9,
+      "codigoPresupuesto": "E341010113",
+      "monto": 9203.81
     },
     {
       "id": 11,
@@ -134,7 +154,9 @@ window.LV4_DATA = {
       "supplyShare": 0.4564620938628159,
       "opening": 0.4038821728643218,
       "group": "civil",
-      "legacy": 10
+      "legacy": 10,
+      "codigoPresupuesto": "E341 S/C",
+      "monto": 2360.04
     },
     {
       "id": 12,
@@ -146,7 +168,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5836724727331922,
       "opening": 0.8410190294759509,
       "group": "civil",
-      "legacy": 11
+      "legacy": 11,
+      "codigoPresupuesto": "S/C",
+      "monto": 4914.4
     },
     {
       "id": 13,
@@ -158,7 +182,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5399002493765587,
       "opening": 9.341727026347765,
       "group": "estructura",
-      "legacy": 12
+      "legacy": 12,
+      "codigoPresupuesto": "E361 S/C",
+      "monto": 54587.33
     },
     {
       "id": 14,
@@ -170,7 +196,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6858823529411764,
       "opening": 8.107738301528782,
       "group": "estructura",
-      "legacy": 13
+      "legacy": 13,
+      "codigoPresupuesto": "E361 S/C",
+      "monto": 62205.21
     },
     {
       "id": 15,
@@ -182,7 +210,9 @@ window.LV4_DATA = {
       "supplyShare": 0.472,
       "opening": 13.5256406597424,
       "group": "estructura",
-      "legacy": 14
+      "legacy": 14,
+      "codigoPresupuesto": "E361 S/C",
+      "monto": 135324
     },
     {
       "id": 16,
@@ -194,7 +224,9 @@ window.LV4_DATA = {
       "supplyShare": 0.48162729658792647,
       "opening": 0.9361708501899768,
       "group": "pintura",
-      "legacy": 15
+      "legacy": 15,
+      "codigoPresupuesto": "E464000001",
+      "monto": 8534.86
     },
     {
       "id": 17,
@@ -206,7 +238,9 @@ window.LV4_DATA = {
       "supplyShare": 0.24239609937311352,
       "opening": 0.46167261970736306,
       "group": "pintura",
-      "legacy": 16
+      "legacy": 16,
+      "codigoPresupuesto": "E461000101",
+      "monto": 4500.38
     },
     {
       "id": 18,
@@ -218,7 +252,9 @@ window.LV4_DATA = {
       "supplyShare": 0.2066917442090675,
       "opening": 0.23679396577780837,
       "group": "pintura",
-      "legacy": 16
+      "legacy": 16,
+      "codigoPresupuesto": "E461000201",
+      "monto": 4067.07
     },
     {
       "id": 19,
@@ -230,7 +266,9 @@ window.LV4_DATA = {
       "supplyShare": 0.3712660028449502,
       "opening": 0.833693774952845,
       "group": "pintura",
-      "legacy": 16
+      "legacy": 16,
+      "codigoPresupuesto": "E461 S/C",
+      "monto": 8956.5
     },
     {
       "id": 20,
@@ -242,7 +280,9 @@ window.LV4_DATA = {
       "supplyShare": 0.3712660028449502,
       "opening": 0.35197916054222406,
       "group": "pintura",
-      "legacy": 16
+      "legacy": 16,
+      "codigoPresupuesto": "E461000401",
+      "monto": 3853.28
     },
     {
       "id": 21,
@@ -254,7 +294,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5462365591397849,
       "opening": 2.893870683024208,
       "group": "estructura",
-      "legacy": 17
+      "legacy": 17,
+      "codigoPresupuesto": "E361 S/C",
+      "monto": 25236.48
     },
     {
       "id": 22,
@@ -266,7 +308,9 @@ window.LV4_DATA = {
       "supplyShare": 0.4531946508172362,
       "opening": 0.6505181555899253,
       "group": "estructura",
-      "legacy": 18
+      "legacy": 18,
+      "codigoPresupuesto": "E361 S/C",
+      "monto": 6202.37
     },
     {
       "id": 23,
@@ -278,7 +322,9 @@ window.LV4_DATA = {
       "supplyShare": 0.59554543153632,
       "opening": 7.77315616469979,
       "group": "cubierta",
-      "legacy": 19
+      "legacy": 19,
+      "codigoPresupuesto": "E391152026",
+      "monto": 70675.49
     },
     {
       "id": 24,
@@ -290,7 +336,9 @@ window.LV4_DATA = {
       "supplyShare": 0.7426384555382216,
       "opening": 2.711153465539526,
       "group": "drenaje",
-      "legacy": 20
+      "legacy": 20,
+      "codigoPresupuesto": "S/C",
+      "monto": 21332.48
     },
     {
       "id": 25,
@@ -302,7 +350,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6535894843276037,
       "opening": 1.592939054494316,
       "group": "drenaje",
-      "legacy": 21
+      "legacy": 21,
+      "codigoPresupuesto": "E612090102",
+      "monto": 14241.6
     },
     {
       "id": 26,
@@ -314,7 +364,9 @@ window.LV4_DATA = {
       "supplyShare": 0.7114939079936574,
       "opening": 4.049952258855882,
       "group": "electricidad",
-      "legacy": 22
+      "legacy": 22,
+      "codigoPresupuesto": "S/C",
+      "monto": 33261.62
     },
     {
       "id": 27,
@@ -326,7 +378,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5451127819548872,
       "opening": 0.004962874787319424,
       "group": "electricidad",
-      "legacy": 22
+      "legacy": 22,
+      "codigoPresupuesto": "E521223030",
+      "monto": 53.2
     },
     {
       "id": 28,
@@ -338,7 +392,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6756756756756757,
       "opening": 0.04877307980641503,
       "group": "electricidad",
-      "legacy": 22
+      "legacy": 22,
+      "codigoPresupuesto": "E5 S/C",
+      "monto": 421.8
     },
     {
       "id": 29,
@@ -350,7 +406,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6224749364058058,
       "opening": 0.21357474946809107,
       "group": "electricidad",
-      "legacy": 23
+      "legacy": 23,
+      "codigoPresupuesto": "S/C",
+      "monto": 2004.9
     },
     {
       "id": 30,
@@ -362,7 +420,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5282347710093375,
       "opening": 0.1626453861333924,
       "group": "electricidad",
-      "legacy": 24
+      "legacy": 24,
+      "codigoPresupuesto": "S/C",
+      "monto": 1799.2
     },
     {
       "id": 31,
@@ -374,7 +434,9 @@ window.LV4_DATA = {
       "supplyShare": 0.549474136080704,
       "opening": 0.13143061505728681,
       "group": "electricidad",
-      "legacy": 24
+      "legacy": 24,
+      "codigoPresupuesto": "S/C",
+      "monto": 1397.7
     },
     {
       "id": 32,
@@ -386,7 +448,9 @@ window.LV4_DATA = {
       "supplyShare": 0.722167487684729,
       "opening": 0.29604061507200435,
       "group": "electricidad",
-      "legacy": 25
+      "legacy": 25,
+      "codigoPresupuesto": "E521227023",
+      "monto": 2395.4
     },
     {
       "id": 33,
@@ -398,7 +462,9 @@ window.LV4_DATA = {
       "supplyShare": 0.4285714285714285,
       "opening": 0.00985729612929651,
       "group": "electricidad",
-      "legacy": 26
+      "legacy": 26,
+      "codigoPresupuesto": "E52122 S/C",
+      "monto": 134.4
     },
     {
       "id": 34,
@@ -410,7 +476,9 @@ window.LV4_DATA = {
       "supplyShare": 0.3654911104634217,
       "opening": 0.02575218613778713,
       "group": "electricidad",
-      "legacy": 27
+      "legacy": 27,
+      "codigoPresupuesto": "E531311010",
+      "monto": 411.72
     },
     {
       "id": 35,
@@ -422,7 +490,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6735858847950181,
       "opening": 0.6397385187913435,
       "group": "electricidad",
-      "legacy": 28
+      "legacy": 28,
+      "codigoPresupuesto": "E5 S/C",
+      "monto": 5549.76
     },
     {
       "id": 36,
@@ -434,7 +504,9 @@ window.LV4_DATA = {
       "supplyShare": 0.3597757442969455,
       "opening": 0.01910877926731334,
       "group": "electricidad",
-      "legacy": 29
+      "legacy": 29,
+      "codigoPresupuesto": "E551110212",
+      "monto": 310.36
     },
     {
       "id": 37,
@@ -446,7 +518,9 @@ window.LV4_DATA = {
       "supplyShare": 0.5544064748201439,
       "opening": 0.012660464716065207,
       "group": "electricidad",
-      "legacy": 29
+      "legacy": 29,
+      "codigoPresupuesto": "E561110020",
+      "monto": 133.44
     },
     {
       "id": 38,
@@ -458,7 +532,9 @@ window.LV4_DATA = {
       "supplyShare": 0.6137250401652513,
       "opening": 1.830445128454088,
       "group": "cerramiento",
-      "legacy": 30
+      "legacy": 30,
+      "codigoPresupuesto": "S/C",
+      "monto": 17428
     },
     {
       "id": 39,
@@ -467,10 +543,12 @@ window.LV4_DATA = {
       "qty": 1284.27,
       "field": 1284.27,
       "weight": 0.3384646378229176,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.3384646378229176,
       "group": "transporte",
-      "legacy": 31
+      "legacy": 31,
+      "codigoPresupuesto": "E905040200",
+      "monto": 1977.78
     },
     {
       "id": 40,
@@ -479,10 +557,12 @@ window.LV4_DATA = {
       "qty": 2944.48,
       "field": 2944.48,
       "weight": 1.229514579163449,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 1.229514579163449,
       "group": "transporte",
-      "legacy": 32
+      "legacy": 32,
+      "codigoPresupuesto": "E909040200",
+      "monto": 7184.53
     },
     {
       "id": 41,
@@ -491,10 +571,12 @@ window.LV4_DATA = {
       "qty": 499.04,
       "field": 499.04,
       "weight": 0.48508678373780256,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.48508678373780256,
       "group": "transporte",
-      "legacy": 33
+      "legacy": 33,
+      "codigoPresupuesto": "E910040200",
+      "monto": 2834.55
     },
     {
       "id": 42,
@@ -503,10 +585,12 @@ window.LV4_DATA = {
       "qty": 2732.32,
       "field": 2732.32,
       "weight": 0.3039350086561093,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.3039350086561093,
       "group": "transporte",
-      "legacy": 34
+      "legacy": 34,
+      "codigoPresupuesto": "E903141050",
+      "monto": 1776.01
     },
     {
       "id": 43,
@@ -515,10 +599,12 @@ window.LV4_DATA = {
       "qty": 276.26,
       "field": 276.26,
       "weight": 0.11535603475477255,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.11535603475477255,
       "group": "transporte",
-      "legacy": 35
+      "legacy": 35,
+      "codigoPresupuesto": "E90 S/C",
+      "monto": 674.07
     },
     {
       "id": 44,
@@ -527,10 +613,12 @@ window.LV4_DATA = {
       "qty": 5280,
       "field": 5280,
       "weight": 0.8855137689484698,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.8855137689484698,
       "group": "transporte",
-      "legacy": 36
+      "legacy": 36,
+      "codigoPresupuesto": "E901010000",
+      "monto": 5174.4
     },
     {
       "id": 45,
@@ -539,10 +627,20 @@ window.LV4_DATA = {
       "qty": 2970,
       "field": 2970,
       "weight": 0.2897120940501053,
-      "supplyShare": 0.0,
+      "supplyShare": 0,
       "opening": 0.2897120940501053,
       "group": "transporte",
-      "legacy": 37
+      "legacy": 37,
+      "codigoPresupuesto": "E900040000",
+      "monto": 1692.9
     }
-  ]
+  ],
+  "variacion": {
+    "id": 46,
+    "codigo": "S/C",
+    "descripcion": "Variación de precios y del presupuesto (10 %)",
+    "cantidad": 1,
+    "unidad": "UND",
+    "monto": 58433.87
+  }
 };

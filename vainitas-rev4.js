@@ -248,6 +248,35 @@
     if (!windows.length) return { from: start, to: end };
     return { from: windows.map(w=>w.from).sort()[0], to: windows.map(w=>w.to).sort().at(-1) };
   }
+  function percentItem(item, quantity) {
+    return clamp(earned(item, quantity)/item.weight*100, 0, 100);
+  }
+  function ventanaItem(id) {
+    const windows=tasks.filter(task=>task.id===id);
+    if(!windows.length)return {from:start,to:end};
+    return {from:windows.map(w=>w.from).sort()[0],to:windows.map(w=>w.to).sort().at(-1)};
+  }
+  function partidas() {
+    const anteriores=new Map(bridge.getPartidas().map(p=>[p.n,p]));
+    const activas=items.map(item=>{
+      const ref=anteriores.get(item.legacy);
+      const compartida=(catalogItems.get(item.legacy)||[]).length>1;
+      const cap=item.id<=12?1:item.id<=22?2:item.id<=25?3:item.id<=38?4:5;
+      const f=cap<=2?cap:cap<=4?3:4;
+      const window=ventanaItem(item.id);
+      return {...ref,n:item.id,cod:code(item),t:item.label,alc:item.label,s:"C"+cap,f:"F"+f,m:item.monto,
+        legacy:item.legacy,compartida,pas:compartida?[]:ref?.pas,pre:compartida?null:ref?.pre,
+        a:days(start,window.from)+1,b:days(start,window.to)+1,
+        codigoPresupuesto:item.codigoPresupuesto,qty:item.qty,unit:item.unit,periodo:window};
+    });
+    const ajuste=data.variacion;
+    return activas.concat({n:ajuste.id,cod:String(ajuste.id),t:ajuste.descripcion,alc:ajuste.descripcion,s:"C6",f:"F4",
+      m:ajuste.monto,codigoPresupuesto:ajuste.codigo,qty:ajuste.cantidad,unit:ajuste.unidad,financiera:true});
+  }
+  function acumulados(fecha=today()) {
+    const estado=valuesOn(fecha,reports());
+    return Object.fromEntries(items.map(p=>[p.id,percentItem(p,estado.quantities.get(p.id))]));
+  }
   function progress(all, through) {
     const asOf = through < controlCut ? controlCut : through;
     const last = daily(asOf,all).lastMeasure;
@@ -262,7 +291,7 @@
   }
   function ganttChart(summary, mode) {
     const { d,last,earlier,span,projection } = summary;
-    const rows = bridge.getPartidas();
+    const rows = partidas().filter(p=>!p.financiera);
     const width=1000, left=237, right=36, top=54, rowH=23, height=top+rows.length*rowH+43;
     const axisEnd = [end,last,projection].filter(Boolean).sort().at(-1);
     const extent = clamp(days(start,axisEnd),days(start,end),days(start,end)+30);
@@ -281,18 +310,17 @@
         mark(f,'#d9e3ee')+label(x(f),height-15,dateLabel(f),'text-anchor="middle"');
     }).join('');
     rows.forEach((row,i)=>{
-      const yy=top+i*rowH, window=period(row);
+      const yy=top+i*rowH, window=row.periodo, item=byId.get(row.n);
       const a=x(window.from), b=x(window.to), length=Math.max(5,b-a);
-      const measured=rowPercent(row.n,d);
-      body+=label(left-6,yy+10,(row.cod||row.n)+' · '+row.t.slice(0,39),'text-anchor="end"');
-      if(measured===null) return;
+      const measured=percentItem(item,d.quantities.get(item.id));
+      body+=label(left-6,yy+10,(row.cod||row.n)+' · '+row.t.slice(0,39),'text-anchor="end" data-partida="'+row.cod+'"');
       if(mode==='plan'){
         body+=rect(a,yy,length,14,colors[row.s]||'#014695','rx="3"');
         if(measured>0) body+=rect(a,yy,length*measured/100,14,'#ffc400','rx="3" opacity="0.85"');
         if(length>48) body+=label((a+b)/2,yy+10,Math.round(measured)+' %','text-anchor="middle" style="fill:'+(measured>=50?'#0a2a4d':'#fff')+';font-weight:bold"');
       } else {
         body+=rect(a,yy+2,length,3,'#9aaabd','opacity="0.72"');
-        const baseline=rowPercent(row.n,valuesAtCut);
+        const baseline=percentItem(item,valuesAtCut.quantities.get(item.id));
         if(measured>0) {
           const xa=x(controlCut), xb=x(last);
           const realColor=measured>=99.999?'#0a2a4d':'#176854';
@@ -300,7 +328,7 @@
           body+='<circle cx="'+xb+'" cy="'+(yy+11)+'" r="3.8" fill="'+realColor+'"><title>'+esc(pct(measured))+'</title></circle>';
           body+=label(xb+6,yy+14,pct(measured));
         }
-        const old=earlier?rowPercent(row.n,earlier):null;
+        const old=earlier?percentItem(item,earlier.quantities.get(item.id)):null;
         const pace=old===null||!span?0:(measured-old)/span;
         if(pace>=0.01&&measured<99.999) {
           const projected=dateAt(last,Math.ceil((100-measured)/pace));
@@ -402,39 +430,63 @@
     if (f < cut) {
       editor.innerHTML = '<h5>2 · Consulta del archivo</h5><p>' + esc(cutNote(daily(f, all))) + '</p>';
     } else {
-      const prior = valuesOn(dateAt(f,-1),all);
-      const goal = target(f);
-      editor.innerHTML = '<h5>2 · Avance por partida (acumulado)</h5><p>Registra las cantidades acumuladas medidas al cierre de la jornada.</p>' +
-        '<label>Partida <select id="lvPartida"><option value="">Seleccionar</option>' +
-        items.filter(p => p.field < p.qty).map(p => '<option value="' + p.id + '">' + code(p) + ' · ' + esc(p.label.slice(0, 70)) + '</option>').join('') + '</select></label> ' +
-        '<label>Cantidad <input id="lvQuantity" type="number" min="0" step="any" style="width:110px"></label> <button type="button" id="lvAdd" class="btn sm">Añadir medición</button>' +
-        '<p id="lvMeterHint"></p><div id="lvDraft"></div><p id="lvDraftAdvance"></p>';
-      const showDraft = () => {
-        el('lvDraft').innerHTML = [...draft].map(([id, q]) => '<span class="chip">Partida ' + id + ': ' + number(q, 3) + ' ' + esc(items.find(p => p.id === id)?.unit || '') + '</span>').join(' ');
-        const increment = [...draft].reduce((sum,[id,q]) => {
-          const item = byId.get(id);
-          return item ? sum+earned(item,q)-earned(item,prior.quantities.get(id)) : sum;
+const previo=()=>valuesOn(dateAt(f,-1),reports());
+      const goal=target(f);
+      editor.innerHTML='<h5>2 · Avance por partida Rev. 4</h5><p>Registra la cantidad acumulada medida al cierre de la jornada.</p>'+
+        '<p><label>Partida <select id="lvPartida" style="max-width:100%"><option value="">Seleccionar</option>'+
+        items.map(p=>'<option value="'+p.id+'">'+code(p)+' · '+esc(p.label)+'</option>').join('')+'</select></label></p>'+
+        '<p><label id="lvCantidadLabel">Cantidad <input id="lvQuantity" type="number" min="0" step="any" style="width:110px"></label> '+
+        '<button type="button" id="lvAdd" class="btn sm">Añadir medición</button></p>'+
+        '<div id="lvMeterHint" role="status"></div><div id="lvDraft"></div><p id="lvDraftAdvance"></p>';
+      const sel=el('lvPartida'),input=el('lvQuantity'),add=el('lvAdd');
+      const showDraft=()=>{
+        el('lvDraft').innerHTML=[...draft].map(([id,q])=>{
+          const p=byId.get(id);
+          return p?'<span class="chip" title="'+esc(p.label)+'">Partida '+code(p)+' · '+number(q,3)+' '+esc(p.unit)+
+            ' · '+pct(percentItem(p,q))+'</span>':'';
+        }).join(' ');
+        const prior=previo();
+        const increment=[...draft].reduce((sum,[id,q])=>{
+          const p=byId.get(id);
+          return p?sum+earned(p,q)-earned(p,prior.quantities.get(id)):sum;
         },0);
-        el('lvDraftAdvance').textContent = 'Avance de la jornada según metrado: ' + number(increment) + ' pts · Acumulado: ' +
-          pct(prior.integral+increment) + ' · Meta interna del día: ' + pct(goal);
+        el('lvDraftAdvance').textContent='Avance de la jornada según metrado: '+number(increment)+' pts · Acumulado: '+
+          pct(prior.integral+increment)+' · Meta interna del día: '+pct(goal);
       };
-      const showHint = () => {
-        const p = items.find(r => r.id === Number(el('lvPartida').value));
-        el('lvMeterHint').textContent = !p ? '' : 'Anterior: ' + number(prior.quantities.get(p.id), 3) + ' ' + p.unit + ' · Contratado: ' + number(p.qty, 3) + ' ' + p.unit + '.';
-        if (p) el('lvQuantity').value = draft.get(p.id) ?? '';
+      const showHint=(recargar=false)=>{
+        const p=byId.get(Number(sel.value)), box=el('lvMeterHint');
+        const editable=!!p&&p.field<p.qty;
+        el('lvCantidadLabel').hidden=!editable;
+        add.hidden=!editable;
+        input.disabled=!editable||!bridge.canEdit();
+        add.disabled=input.disabled;
+        if(recargar)input.value=p?draft.get(p.id)??'':'';
+        if(!p){box.textContent='';return;}
+        const anterior=previo().quantities.get(p.id);
+        input.max=p.qty;
+        input.min=p.field;
+        const q=input.valueAsNumber;
+        const valido=editable&&Number.isFinite(q)&&q>=p.field-0.00001&&q<=p.qty;
+        const estimado=valido?'<p class="lead">Avance de la partida con esta jornada <b>'+pct(percentItem(p,q))+'</b></p>':'';
+        box.innerHTML='<p><b>'+code(p)+' · '+esc(p.label)+'</b></p>'+
+          '<p class="chip">Avance acumulado antes de la jornada <b>'+pct(percentItem(p,anterior))+'</b></p>'+
+          '<p class="lead">Metrado anterior '+number(anterior,3)+' de '+number(p.qty,3)+' '+esc(p.unit)+
+          ' · Código '+esc(p.codigoPresupuesto)+'</p>'+estimado;
       };
-      el('lvPartida').addEventListener('change', showHint);
-      el('lvAdd').addEventListener('click', () => {
-        if (!bridge.canEdit()) return;
-        const p = items.find(r => r.id === Number(el('lvPartida').value));
-        const input = el('lvQuantity'), q = Number(input.value);
-        if (!p || !input.value || !Number.isFinite(q)) return alert('Selecciona la partida y escribe la cantidad acumulada.');
-        if (q < p.field - 0.00001 || q > p.qty) return alert('La cantidad debe estar entre el metrado de apertura y el contratado.');
-        if (q < prior.quantities.get(p.id) && !confirm('La cantidad es menor a la del corte anterior. ¿Registrar esta corrección?')) return;
-        draft.set(p.id, q);
+      sel.addEventListener('change',()=>showHint(true));
+      input.addEventListener('input',()=>showHint());
+      add.addEventListener('click',()=>{
+        if(!bridge.canEdit())return;
+        const p=byId.get(Number(sel.value)), q=input.valueAsNumber;
+        if(!p||p.field>=p.qty||!Number.isFinite(q))return alert('Selecciona una partida abierta y escribe la cantidad acumulada.');
+        if(q<p.field-0.00001||q>p.qty)return alert('La cantidad debe estar entre el metrado de apertura y el contratado.');
+        if(q<previo().quantities.get(p.id)&&!confirm('La cantidad es menor a la del corte anterior. ¿Registrar esta corrección?'))return;
+        draft.set(p.id,q);
         showDraft();
+        showHint();
       });
       showDraft();
+      showHint(true);
     }
     if (!access) editor.querySelectorAll('input,select,button').forEach(input => input.disabled = true);
     const info = el('rDiaInfo');
@@ -514,7 +566,7 @@
     return Object.fromEntries([...catalogItems.keys()].map(id => [id, Math.round(rowPercent(id,state)*100)/100]));
   }
   window.LVRevision = {
-    install: api => { bridge = api; }, cut, today, loadForm, readForm, list, render, renderGantt, kpis, print, openDate, legacyDisplay, period,
+    install: api => { bridge = api; }, cut, today, loadForm, readForm, list, render, renderGantt, kpis, print, openDate, legacyDisplay, period, partidas, acumulados,
     model: { daily, valuesOn, planned, schedule, opening, tasks, target, targets, dayZero, controlCut },
   };
 })();
