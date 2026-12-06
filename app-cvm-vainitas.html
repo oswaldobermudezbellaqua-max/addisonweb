@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="es"><head><script id="adVersionFix">(function(){var V=130;try{if(!window.fetch)return;fetch("version.json?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(!j||!j.v||j.v<=V)return;var k="ad_vfix_"+j.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");var p=[];if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}));if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));Promise.all(p).then(function(){location.reload()},function(){location.reload()})}).catch(function(){})}catch(e){}})();</script><script src="addison-cloud.js"></script><script src="vainitas-rev4-data.js?v=130"></script><script src="vainitas-curva-diaria.js?v=127"></script><script src="vainitas-rev4.js?v=130"></script><script>(function(){try{var s=sessionStorage.getItem("addison_sess")||localStorage.getItem("addison_sess");if(!s){location.replace("index.html?login=1");return;}var S=JSON.parse(s);if(S.rol!=="ADMIN"&&(!S.proy||S.proy.indexOf("vainitas")<0)){alert("Tu usuario no tiene acceso a este proyecto. Contacta al administrador.");location.replace("empresas.html");}}catch(e){location.replace("index.html?login=1")}})();</script><script>document.addEventListener("DOMContentLoaded",function(){var a=document.createElement("a");a.href="empresas.html";a.textContent="⌂ EMPRESAS";a.style.cssText="position:fixed;left:12px;bottom:12px;z-index:99999;background:#0A2A4D;color:#FFC400;font:800 8.5pt Segoe UI,Arial;padding:8px 14px;border-radius:16px;border:1.5px solid #D9A11B;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4);opacity:.92";document.body.appendChild(a);});</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!DOCTYPE html><html lang="es"><head><script id="adVersionFix">(function(){var V=131;try{if(!window.fetch)return;fetch("version.json?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(!j||!j.v||j.v<=V)return;var k="ad_vfix_"+j.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");var p=[];if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}));if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));Promise.all(p).then(function(){location.reload()},function(){location.reload()})}).catch(function(){})}catch(e){}})();</script><script src="addison-cloud.js"></script><script src="vainitas-rev4-data.js?v=130"></script><script src="vainitas-curva-diaria.js?v=127"></script><script src="vainitas-rev4.js?v=130"></script><script>(function(){try{var s=sessionStorage.getItem("addison_sess")||localStorage.getItem("addison_sess");if(!s){location.replace("index.html?login=1");return;}var S=JSON.parse(s);if(S.rol!=="ADMIN"&&(!S.proy||S.proy.indexOf("vainitas")<0)){alert("Tu usuario no tiene acceso a este proyecto. Contacta al administrador.");location.replace("empresas.html");}}catch(e){location.replace("index.html?login=1")}})();</script><script>document.addEventListener("DOMContentLoaded",function(){var a=document.createElement("a");a.href="empresas.html";a.textContent="⌂ EMPRESAS";a.style.cssText="position:fixed;left:12px;bottom:12px;z-index:99999;background:#0A2A4D;color:#FFC400;font:800 8.5pt Segoe UI,Arial;padding:8px 14px;border-radius:16px;border:1.5px solid #D9A11B;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4);opacity:.92";document.body.appendChild(a);});</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Centro de Control — Galpones de Arenas · Planta Las Vainitas (CVM) · SUMINISTROS ADDISON, C.A.</title>
 <style>
 :root{--navy:#0A2A4D;--blue:#014695;--lb:#7FA8D9;--steel:#3E5E80;--mid:#8a96ad;--light:#F2F5F9;--line:#dce2ec;--green:#1e7e46;--red:#b03a2e;--gold:#c79500}
@@ -625,6 +625,10 @@ function ccSess(){try{return JSON.parse(sessionStorage.getItem('addison_sess')||
 function ccYo(){const s=ccSess();return (s.u||'?');}
 function ccEsAdmin(){const s=ccSess();return s.rol==='ADMIN';}
 function ccPuedeEditar(){const s=ccSess();return s.rol==='ADMIN'||!!(s.perms&&s.perms.edit);}
+function ccPuedeReportar(){
+ const s=ccSess();
+ return !!s.u&&(s.rol==='ADMIN'||(Array.isArray(s.proy)&&s.proy.includes('vainitas')&&!!(s.perms?.diario||s.perms?.edit)));
+}
 function ccInit(){ if(!S.caja) S.caja={tasa:0,tasaF:'',fondo:[],mov:[],arq:[]};
   ['fondo','mov','arq'].forEach(k=>{if(!Array.isArray(S.caja[k]))S.caja[k]=[];});
   if(typeof S.caja.tasa!=='number')S.caja.tasa=0; }
@@ -1144,7 +1148,10 @@ if(inp&&!inp.value&&!enRep){inp.value=v||'';inp.min=0;}inp.placeholder='≥ '+v+
 function addAv(){const n=parseInt(document.getElementById('rPart').value),p=Math.min(100,Math.max(0,parseFloat(document.getElementById('rPct').value)||0));
 if(!n)return;{const f0=(document.getElementById('rFecha')||{}).value||'';const v0=avAntes(f0)[n]||0;if(p<v0&&!confirm('⚠ Esta partida ya lleva '+v0+'% acumulado y estás registrando '+p+'%.\n\nEl avance se reporta ACUMULADO (lo que lleva la partida al cierre de hoy).\n\n¿Seguro que quieres registrar un retroceso?'))return;}curAv=curAv.filter(a=>a.n!==n);curAv.push({n:n,p:p});rendAv();}
 function rendAv(){if(typeof avInfo==='function')setTimeout(avInfo,0);document.getElementById('rAvList').innerHTML=curAv.map(a=>{const pt=P48.find(x=>x.n===a.n);return `<span class="chip">P${a.n} ${pt.t.slice(0,24)}: <b>${a.p}%</b> <a href="#" onclick="curAv=curAv.filter(x=>x.n!==${a.n});rendAv();return false" style="color:var(--red)">✕</a></span>`}).join(' ');}
-function addFotos(inp){[...inp.files].forEach(f=>{const r=new FileReader();r.onload=e=>{const img=new Image();img.onload=()=>{const cv=document.createElement('canvas');const k=Math.min(1,640/Math.max(img.width,img.height));cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);const du=cv.toDataURL('image/jpeg',0.6);const fecha=(document.getElementById('rFecha')||{}).value||'';if(window.ADCloud&&ADCloud.online()&&ADCloud.proyecto){ADCloud.subirFoto(ADCloud.proyecto,fecha,du).then(ref=>{curFotos.push(ref);rendFotos();}).catch(()=>{curFotos.push(du);rendFotos();});}else{curFotos.push(du);rendFotos();}};img.src=e.target.result;};r.readAsDataURL(f);});inp.value='';}
+function addFotos(inp){if(!ccPuedeReportar())return;
+ const fechaReporte=document.getElementById('rFecha').value;
+ if(!fechaReporte||(window.LVRevision&&fechaReporte<LVRevision.cut))return;
+ [...inp.files].forEach(f=>{const r=new FileReader();r.onload=e=>{const img=new Image();img.onload=()=>{const cv=document.createElement('canvas');const k=Math.min(1,640/Math.max(img.width,img.height));cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);const du=cv.toDataURL('image/jpeg',0.6);const fecha=(document.getElementById('rFecha')||{}).value||'';if(window.ADCloud&&ADCloud.online()&&ADCloud.proyecto){ADCloud.subirFoto(ADCloud.proyecto,fecha,du).then(ref=>{curFotos.push(ref);rendFotos();}).catch(()=>{curFotos.push(du);rendFotos();});}else{curFotos.push(du);rendFotos();}};img.src=e.target.result;};r.readAsDataURL(f);});inp.value='';}
 function rendFotos(){document.getElementById('rPrev').innerHTML=curFotos.map((f,i)=>`<span style="position:relative"><img ${(window.ADCloud&&ADCloud.esRef(f))?'data-foto="'+f+'" src=""':'src="'+f+'"'}><a href="#" onclick="curFotos.splice(${i},1);rendFotos();return false" style="position:absolute;top:0;right:2px;color:#b03a2e;font-weight:900">✕</a></span>`).join('');if(window.ADCloud)ADCloud.cargarImgs(document.getElementById('rPrev'));}
 
 // ── DIARIO: cargar el reporte del día elegido y avisar del contexto de la fecha ──
@@ -1170,11 +1177,12 @@ window.cargarDia=function(){
    inf.innerHTML=est+rango+' · sin reporte guardado aún';
  }
  if(window.LVRevision) LVRevision.loadForm();
+ if(!ccPuedeReportar())inf.textContent+=' · Solo consulta. Tu sesión requiere permiso de Diario para subir reportes.';
  if(typeof curva==='function')curva();
 };
 function guardar(){const f=document.getElementById('rFecha').value;if(!f){alert('Indica la fecha del reporte');return;}
 const revision=window.LVRevision;
- if(revision&&!ccPuedeEditar()){alert('Inicia una sesión con permiso de edición para guardar.');return;}
+ if(!ccPuedeReportar()){alert('Tu cuenta necesita permiso de Diario en Las Vainitas para guardar el reporte.');return;}
  const previous=S.reps.find(r=>r.f===f);
  if(revision&&f<revision.cut){alert('El diario histórico se conserva como original de consulta.');return;}
 
@@ -2206,7 +2214,7 @@ document.getElementById('tiPick').innerHTML='<option value="">— procura/maquin
 '<optgroup label="Maquinaria">'+allMaq().map(m=>`<option value="MQ:${m.id}">${m.n}</option>`).join('')+'</optgroup>'+
 '<optgroup label="Procura (103)">'+ITEMS.map(it=>`<option value="IT:${it.id}">${it.id} · ${it.d}</option>`).join('')+'</optgroup>';}
 if(window.LVRevision) LVRevision.install({
- getReports:()=>S.reps, getPartidas:()=>P48, canEdit:ccPuedeEditar, isAdmin:ccEsAdmin,
+ getReports:()=>S.reps, getPartidas:()=>P48, canEdit:ccPuedeReportar, isAdmin:ccEsAdmin,
  loadDay:()=>{rendPartSel();cargarDia();},
  photo:ref=>window.ADCloud?ADCloud.fotoData(ref):Promise.resolve(ref),
  chart:svgCurva, print:docWin
