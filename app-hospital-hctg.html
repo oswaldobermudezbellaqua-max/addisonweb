@@ -150,7 +150,7 @@
    </div>
    <ol class="guia-pasos">
     <li class="panel"><h2>Planifica la jornada</h2><p>En Plan diario, verifica qué tareas están previstas, cuáles se reportaron y cuáles están disponibles por prelaciones. En Cronograma, abre un paquete para ver sus dependencias y condiciones de liberación.</p><a class="enlace" href="#plan-diario">Abrir Plan diario</a> <a class="enlace" href="#cronograma">Abrir Cronograma</a></li>
-    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta las evidencias. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
+    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
     <li class="panel"><h2>Confirma y compara el avance</h2><p>Revisa la estimación del parte abierto. Al guardarlo como Validado, su avance se incorpora a la línea roja. Usa el Gantt para ver cuándo está programado cada paquete y la Curva S para compararlo con el plan.</p><a class="enlace" href="#gantt-curva">Abrir Diagrama Gantt y Curva S</a> <a class="enlace" href="#resumen">Abrir Resumen</a></li>
     <li class="panel"><h2>Registra procura y gastos</h2><p>Carga los requerimientos, compras y gastos de la obra. Consulta las solicitudes pendientes mientras planificas la jornada.</p><a class="enlace" href="#gestion">Abrir Procura y gastos</a></li>
     <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Imprimir o guardar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
@@ -181,9 +181,8 @@
       <label class="control">Buscar en las partidas<input id="medicion-buscar" type="search" placeholder="Número o descripción"></label></div>
       <label class="control">Partida<select id="medicion-partida" required></select></label>
       <p id="medicion-detalle" class="nota"></p>
-      <div class="form-campos cantidad-evidencia">
+      <div class="form-campos">
        <label class="control">Cantidad de la jornada <span id="medicion-unidad"></span><input id="medicion-cantidad" type="number" min="0" step="any" inputmode="decimal" required placeholder="0,00"></label>
-       <label class="control">Evidencia de la partida<input id="medicion-evidencia" maxlength="180" placeholder="Acta, folio o foto"></label>
       </div>
       <button type="submit" class="boton secundario" id="medicion-anadir">Añadir medición</button>
      </form>
@@ -199,7 +198,6 @@
     <h2>Partidas de la jornada</h2><div id="mediciones-draft"></div>
     <div class="form-campos">
      <label class="control">Estado del parte<select id="parte-estado"><option value="borrador">Borrador</option><option value="validado">Validado</option><option value="sin-produccion">Sin producción</option></select></label>
-     <label class="control">Referencia del parte<input id="parte-evidencia" maxlength="180" placeholder="Número de acta o referencia de campo"></label>
     </div>
     <div class="form-campos dos-textos">
      <label class="control">Actividades y ubicación<textarea id="parte-nota" rows="3" maxlength="2400" placeholder="Describe el frente y las actividades de la jornada."></textarea></label>
@@ -214,7 +212,7 @@
      <p class="nota" id="curva-jornada-nota"></p><p class="nota fuente-curva">Fuente · ADD-HCTG-CTR-01 Rev00, hoja Diaria</p>
     </section>
     <section class="registro-fotos" aria-labelledby="titulo-fotos">
- <div class="panel-head"><div><h2 id="titulo-fotos">Registro fotográfico</h2><p class="nota">Las fotos se guardan con el parte y aparecen en el PDF de las jornadas validadas.</p></div>
+ <div class="panel-head"><div><h2 id="titulo-fotos">Registro fotográfico</h2><p class="nota">Las fotos son opcionales y aparecen en el PDF de las jornadas validadas.</p></div>
   <button class="boton secundario" type="button" id="fotos-adjuntar">Adjuntar fotos</button>
   <input type="file" id="fotos-archivo" accept="image/*" multiple hidden>
  </div>

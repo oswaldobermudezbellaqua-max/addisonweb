@@ -74,7 +74,7 @@
   function normalizar(r){
     if(!r||typeof r!=='object'||!fechaValida(r.fecha)||r.fecha<info.inicio||r.fecha>hoy())throw Error('Elige una fecha de obra hasta hoy.');
     if(!['borrador','validado','sin-produccion'].includes(r.estado))throw Error('Estado del parte inválido.');
-    const nota=texto(r.nota), incidencias=texto(r.incidencias), evidencia=texto(r.evidencia);
+    const nota=texto(r.nota), incidencias=texto(r.incidencias), evidencia=texto(r.evidencia??'');
     if([nota,incidencias,evidencia].some(x=>x===null)||nota.length>2400||incidencias.length>2400||evidencia.length>180)throw Error('El contenido del parte supera el límite permitido.');
     if(!Array.isArray(r.mediciones)||r.mediciones.length>partidas.length)throw Error('Listado de mediciones inválido.');
     const hitos=r.hitos===undefined?[]:r.hitos;
@@ -89,17 +89,14 @@
     if(programaCumplido&&!calendario.get(r.fecha)?.programado)throw Error('Esa fecha no tiene una prioridad del programa que confirmar.');
     if(r.estado==='validado'&&!r.mediciones.length&&!hitos.length&&!tareas.length&&!programaCumplido)
       throw Error('Añade una medición o confirma una tarea, un hito o la prioridad del programa diario.');
-    if(r.estado==='validado'&&(hitos.length||tareas.length||programaCumplido)&&!evidencia&&!fotos.length)
-      throw Error('Añade una referencia del parte o una foto que respalde la tarea, hito o prioridad confirmada.');
     if(r.estado==='sin-produccion'&&(hitos.length||tareas.length||programaCumplido))
       throw Error('Para acreditar una tarea, hito o prioridad, guarda el parte como «Validado».');
-    if(r.estado==='sin-produccion'&&(r.mediciones.length||(!evidencia&&!fotos.length)||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo y su evidencia.');
+    if(r.estado==='sin-produccion'&&(r.mediciones.length||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo en Actividades o Incidencias.');
     const repetidas=new Set();
     const mediciones=r.mediciones.map(m=>{
-      const p=porId.get(m?.id), e=texto(m?.evidencia);
+      const p=porId.get(m?.id), e=texto(m?.evidencia??'');
       if(!p||repetidas.has(p.id)||typeof m.qty!=='number'||!Number.isFinite(m.qty)||m.qty<=0||m.qty>p.qty+tolerancia||!redondear(m.qty))throw Error('Revisa el metrado de la partida '+(m?.id||'seleccionada')+'.');
       if(e===null||e.length>180)throw Error('Revisa la referencia de la partida '+p.id+'.');
-      if(r.estado==='validado'&&!e&&!evidencia&&!fotos.some(f=>f.partida===p.id))throw Error('Indica la evidencia o referencia para validar la partida '+p.id+'.');
       if(r.estado==='validado'&&p.metodo==='Hito'&&p.qty===1&&Math.abs(m.qty-1)>tolerancia)throw Error('La partida '+p.id+' se acredita al aceptar el hito completo.');
       repetidas.add(p.id);
       return {id:p.id,qty:redondear(m.qty),evidencia:e};

@@ -33,7 +33,7 @@
   el('periodo-hasta').value=periodo.hasta;
   el('fecha-pc').textContent='Hoy según tu equipo · '+fechaFmt(hoyEquipo,true);
   el('diario-lectura').hidden=puedeCargar;
-  for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).disabled=!puedeCargar;
+  for(const id of ['parte-estado','parte-nota','parte-incidencias'])el(id).disabled=!puedeCargar;
   el('respaldo-subir').hidden=!puedeCargar;
 
   function aviso(msg,error=false){
@@ -310,11 +310,9 @@
       if(vista==='diario')diario();
     });
     el('parte-estado').value=edicion.estado;
-    el('parte-evidencia').value=edicion.evidencia;
     el('parte-nota').value=edicion.nota;
     el('parte-incidencias').value=edicion.incidencias;
     el('medicion-cantidad').value='';
-    el('medicion-evidencia').value='';
     sucio=false;
   }
   function opciones(preset=''){
@@ -326,13 +324,12 @@
   function cargarMedicion(){
     const previa=edicion?.mediciones.find(m=>m.id===el('medicion-partida').value);
     el('medicion-cantidad').value=previa?.qty??'';
-    el('medicion-evidencia').value=previa?.evidencia??'';
     contraste();
   }
   function contraste(){
     const p=partidaActual();
     const puedeMedir=puedeCargar&&!!p&&hoyValido();
-    for(const id of ['medicion-anadir','medicion-cantidad','medicion-evidencia'])el(id).disabled=!puedeMedir;
+    for(const id of ['medicion-anadir','medicion-cantidad'])el(id).disabled=!puedeMedir;
     if(!p){
       el('medicion-detalle').textContent='';
       el('medicion-unidad').textContent='';
@@ -366,8 +363,8 @@
   }
   function mediciones(){
     const list=edicion.mediciones;
-    el('mediciones-draft').innerHTML=list.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Cantidad de la jornada</th><th>Referencia</th><th></th></tr></thead><tbody>'+
-      list.map(m=>'<tr><td><b class="id">'+m.id+'</b> · '+esc(porId.get(m.id).nombre)+'</td><td>'+qFmt(porId.get(m.id),m.qty)+'</td><td>'+esc(m.evidencia||'—')+'</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>').join('')+
+    el('mediciones-draft').innerHTML=list.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Cantidad de la jornada</th><th></th></tr></thead><tbody>'+
+      list.map(m=>'<tr><td><b class="id">'+m.id+'</b> · '+esc(porId.get(m.id).nombre)+'</td><td>'+qFmt(porId.get(m.id),m.qty)+'</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>').join('')+
       '</tbody></table></div>':'<p class="jornada-vacia">Todavía no hay mediciones añadidas para esta jornada.</p>';
     for(const boton of el('mediciones-draft').querySelectorAll('[data-quitar]'))boton.disabled=!puedeCargar;
     curvaJornada();
@@ -503,13 +500,15 @@
       const a=avances.get(m.id)||{qty:0,evidencias:new Set()};
       a.qty+=m.qty;
       const evidencia=m.evidencia||r.evidencia;
-      a.evidencias.add(evidencia||'Registro fotográfico');
+      if(evidencia)a.evidencias.add(evidencia);
       avances.set(m.id,a);
     }
+    const conReferencias=[...avances.values()].some(a=>a.evidencias.size);
     const tablaAv=[...avances].sort(([a],[b])=>a.localeCompare(b)).map(([id,a])=>{
       const p=porId.get(id), acumulado=estado.cantidades.get(id)||0, programado=M.planCantidad(p,rango.fin);
       return '<tr><td><b>'+id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,a.qty)+'</td>'+
-          '<td class="numero">'+qFmt(p,acumulado)+'</td><td class="numero">'+qFmt(p,programado)+'</td><td>'+esc([...a.evidencias].join(' · '))+'</td></tr>';
+          '<td class="numero">'+qFmt(p,acumulado)+'</td><td class="numero">'+qFmt(p,programado)+'</td>'+
+          (conReferencias?'<td>'+esc([...a.evidencias].join(' · ')||'—')+'</td>':'')+'</tr>';
     }).join('');
     const dias=[];
     for(let f=rango.inicio;f<=rango.fin;f=M.sumarDias(f,1)){
@@ -534,15 +533,15 @@
       '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>'+
       '<canvas id="curva-informe" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado al corte"></canvas></section>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
-      '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th><th>Evidencia</th></tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
       (renglones?'<h2>Seguimiento de las tareas del día</h2><div class="scroll"><table class="tabla"><thead><tr><th>Actividad</th><th>Estado</th></tr></thead><tbody>'+renglones+'</tbody></table></div>':'')+
       (hitosReporte?'<h2>Hitos validados</h2><ul>'+hitosReporte+'</ul>':'')+
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
       '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
     dibujarCurvasDiarioReporte();
     fotosReporte(rango.inicio,rango.fin,enPeriodo);
-    el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th>Referencia</th><th></th></tr></thead><tbody>'+
-      registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+'</td><td>'+esc(r.evidencia||'—')+
+    el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th></th></tr></thead><tbody>'+
+      registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+
         '</td><td><button class="boton secundario" type="button" data-abrir-parte="'+r.fecha+'">Abrir parte</button></td></tr>').join('')+
       '</tbody></table></div>':'<p class="jornada-vacia">Aún no hay partes guardados.</p>';
   }
@@ -615,7 +614,8 @@
     if(!puedeCargar)return;
     const p=partidaActual(), input=el('medicion-cantidad'), q=input.valueAsNumber;
     if(!p||!hoyValido()||!Number.isFinite(q)||q<=0||q>Number(input.max)+1e-8){aviso('Ingresa una cantidad positiva que quede dentro del saldo de la partida.',true);return;}
-    const entrada={id:p.id,qty:q,evidencia:el('medicion-evidencia').value.trim()};
+    const previa=edicion.mediciones.find(m=>m.id===p.id);
+    const entrada={id:p.id,qty:q,evidencia:previa?.evidencia??''};
     edicion.mediciones=edicion.mediciones.filter(m=>m.id!==p.id).concat(entrada).sort((a,b)=>a.id.localeCompare(b.id));
     sucio=true;
     mediciones();contraste();fotosVista();
@@ -629,7 +629,7 @@
     if(el('medicion-partida').value===id)cargarMedicion();
     mediciones();contraste();fotosVista();
   });
-  for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).addEventListener('input',()=>sucio=true);
+  for(const id of ['parte-estado','parte-nota','parte-incidencias'])el(id).addEventListener('input',()=>sucio=true);
   el('parte-programa').addEventListener('change',e=>{edicion.programaCumplido=e.target.checked;sucio=true;});
   el('parte-tareas').addEventListener('change',e=>{
     const id=e.target.dataset.tarea;
@@ -656,7 +656,7 @@
     guardarEnCurso=true;diario();
     try{
       const resultado=await M.guardar({...edicion,estado:el('parte-estado').value,
-        evidencia:el('parte-evidencia').value,nota:el('parte-nota').value,incidencias:el('parte-incidencias').value},edicion.actualizado);
+        nota:el('parte-nota').value,incidencias:el('parte-incidencias').value},edicion.actualizado);
       registros=await M.leer();
       if(fecha===seleccionado){abrirParte();opciones(seleccion?.id);cargarMedicion();}
       aviso(resultado.estado==='borrador'?'Borrador guardado.':'Parte guardado y avance actualizado.');
