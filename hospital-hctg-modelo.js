@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const datos=window.HCTG_DATA;
+  const datos=window.HCTG_DATA, N=window.HCTG_AVISOS;
   const {info,dias,partidas,programa}=datos;
   const calendario=new Map(dias.map(d=>[d.fecha,d]));
   const porId=new Map(partidas.map(p=>[p.id,p]));
@@ -8,7 +8,7 @@
   const jornadas=dias.filter(d=>d.laborable).map(d=>d.fecha);
   const estados={borrador:'Borrador',validado:'Validado','sin-produccion':'Sin producción',pendiente:'Pendiente'};
   const tolerancia=1e-8;
-  const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+  const hoy=()=>new Intl.DateTimeFormat('sv-SE').format(new Date());
   const fechaValida=f=>typeof f==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(f)&&Number.isFinite(Date.parse(f))&&new Date(f).toISOString().slice(0,10)===f;
   const sumarDias=(f,n)=>new Date(Date.parse(f)+n*86400000).toISOString().slice(0,10);
   const diasEntre=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
@@ -44,6 +44,12 @@
     const hasta=jornadas.filter(f=>p.inicio<=f&&f<=fecha).length;
     return Math.min(p.qty,p.qty*hasta/paquetes.get(p.paquete).jornadas);
   }
+  function tareasSinMetrado(fecha){
+    if(!calendario.get(fecha)?.laborable)return [];
+    const anterior=sumarDias(fecha,-1);
+    return programa.filter(p=>!p.hito&&p.inicio<=fecha&&fecha<=p.fin&&
+      !partidas.some(a=>a.paquete===p.id&&planCantidad(a,fecha)-planCantidad(a,anterior)>tolerancia));
+  }
   function credito(p,cantidad){
     return p.peso*Math.min(1,Math.max(0,cantidad/p.qty));
   }
@@ -71,8 +77,22 @@
     const nota=texto(r.nota), incidencias=texto(r.incidencias), evidencia=texto(r.evidencia);
     if([nota,incidencias,evidencia].some(x=>x===null)||nota.length>2400||incidencias.length>2400||evidencia.length>180)throw Error('El contenido del parte supera el límite permitido.');
     if(!Array.isArray(r.mediciones)||r.mediciones.length>partidas.length)throw Error('Listado de mediciones inválido.');
-    if(r.estado==='validado'&&!r.mediciones.length)throw Error('Añade una medición o elige «Sin producción».');
+    const hitos=r.hitos===undefined?[]:r.hitos;
+    if(!Array.isArray(hitos)||hitos.length>8||hitos.some(id=>!paquetes.get(id)?.hito)||new Set(hitos).size!==hitos.length)
+      throw Error('Revisa los hitos seleccionados.');
+    if(r.programaCumplido!==undefined&&typeof r.programaCumplido!=='boolean')throw Error('La confirmación del programa diario no es válida.');
+    const programaCumplido=!!r.programaCumplido;
+    const tareas=r.tareas===undefined?[]:r.tareas;
+    if(!Array.isArray(tareas)||tareas.length>programa.length||new Set(tareas).size!==tareas.length||
+      (tareas.length&&tareas.some(id=>!tareasSinMetrado(r.fecha).some(p=>p.id===id))))throw Error('Revisa las tareas sin metrado seleccionadas para la jornada.');
     const fotos=normalizarFotos(r.fotos);
+    if(programaCumplido&&!calendario.get(r.fecha)?.programado)throw Error('Esa fecha no tiene una prioridad del programa que confirmar.');
+    if(r.estado==='validado'&&!r.mediciones.length&&!hitos.length&&!tareas.length&&!programaCumplido)
+      throw Error('Añade una medición o confirma una tarea, un hito o la prioridad del programa diario.');
+    if(r.estado==='validado'&&(hitos.length||tareas.length||programaCumplido)&&!evidencia&&!fotos.length)
+      throw Error('Añade una referencia del parte o una foto que respalde la tarea, hito o prioridad confirmada.');
+    if(r.estado==='sin-produccion'&&(hitos.length||tareas.length||programaCumplido))
+      throw Error('Para acreditar una tarea, hito o prioridad, guarda el parte como «Validado».');
     if(r.estado==='sin-produccion'&&(r.mediciones.length||(!evidencia&&!fotos.length)||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo y su evidencia.');
     const repetidas=new Set();
     const mediciones=r.mediciones.map(m=>{
@@ -85,11 +105,19 @@
       return {id:p.id,qty:redondear(m.qty),evidencia:e};
     });
     const actualizado=typeof r.actualizado==='string'?r.actualizado:'';
-    return {parte:{fecha:r.fecha,estado:r.estado,nota,incidencias,evidencia,mediciones,actualizado},fotos};
+    const parte={fecha:r.fecha,estado:r.estado,nota,incidencias,evidencia,mediciones,actualizado};
+    if(hitos.length)parte.hitos=[...hitos].sort();
+    if(tareas.length)parte.tareas=[...tareas].sort();
+    if(programaCumplido)parte.programaCumplido=true;
+    return {parte,fotos};
   }
   function validarSaldo(registros){
-    const cantidades=new Map();
+    const cantidades=new Map(), hitos=new Map();
     for(const r of registros.filter(cuenta).slice().sort(porFecha)){
+      for(const id of r.hitos||[]){
+        if(hitos.has(id))throw Error('El hito '+id+' ya está validado en el parte del '+hitos.get(id)+'.');
+        hitos.set(id,r.fecha);
+      }
       for(const m of r.mediciones){
         const p=porId.get(m.id), q=redondear((cantidades.get(m.id)||0)+m.qty);
         if(q>p.qty+tolerancia)throw Error('La partida '+p.id+' supera la cantidad base al '+r.fecha+'. Revisa también los partes posteriores.');
@@ -100,11 +128,12 @@
 
   const db=new Promise((resolve,reject)=>{
     if(!window.indexedDB){reject(Error('El navegador no permite almacenar los partes.'));return;}
-    const solicitud=indexedDB.open('addison-hctg-control-ajuste03',2);
+    const solicitud=indexedDB.open('addison-hctg-control-ajuste03',3);
     solicitud.onupgradeneeded=()=>{
       const base=solicitud.result;
       if(!base.objectStoreNames.contains('partes'))base.createObjectStore('partes',{keyPath:'fecha'});
       if(!base.objectStoreNames.contains('fotos'))base.createObjectStore('fotos',{keyPath:'fecha'});
+      if(!base.objectStoreNames.contains('avisos'))base.createObjectStore('avisos',{keyPath:'id'});
     };
     solicitud.onsuccess=()=>{solicitud.result.onversionchange=()=>solicitud.result.close();resolve(solicitud.result);};
     solicitud.onerror=()=>reject(Error('El navegador no permitió abrir el registro local.'));
@@ -140,19 +169,19 @@
   async function transaccion(operar,incluirFotos=false){
     const base=await db;
     return new Promise((resolve,reject)=>{
-      const tx=base.transaction(['partes','fotos'],'readwrite'), store=tx.objectStore('partes'), galeria=tx.objectStore('fotos');
+      const tx=base.transaction(['partes','fotos','avisos'],'readwrite'), store=tx.objectStore('partes'), galeria=tx.objectStore('fotos'), avisos=tx.objectStore('avisos');
       const req=store.getAll();
       let resultado, motivo;
       req.onsuccess=()=>{
         const aplicar=fotos=>{
-          try{resultado=operar(req.result,store,galeria,fotos);}
+          try{resultado=operar(req.result,store,galeria,fotos,avisos);}
           catch(e){motivo=e;tx.abort();}
         };
         if(!incluirFotos){aplicar([]);return;}
-        const almacenadas=galeria.getAll();
-        almacenadas.onsuccess=()=>aplicar(almacenadas.result);
+        const almacenadas=incluirFotos===true?galeria.getAll():galeria.get(incluirFotos);
+        almacenadas.onsuccess=()=>aplicar(incluirFotos===true?almacenadas.result:almacenadas.result?[almacenadas.result]:[]);
       };
-      tx.oncomplete=()=>resolve(resultado);
+      tx.oncomplete=()=>{resolve(resultado);N.despertar();};
       tx.onabort=()=>reject(motivo||Error('El navegador no pudo guardar el parte.'));
       tx.onerror=()=>reject(motivo||Error('El navegador no pudo guardar el parte.'));
     });
@@ -160,21 +189,23 @@
   async function guardar(r,version){
     const {parte:recibido,fotos}=normalizar(r);
     recibido.actualizado=new Date().toISOString();
-    return transaccion((todos,store,galeria)=>{
+    return transaccion((todos,store,galeria,almacenadas,avisos)=>{
       const actual=todos.find(x=>x.fecha===recibido.fecha);
       if((actual?.actualizado||'')!==version)throw Error('El parte cambió en otra pestaña. Abre de nuevo la fecha antes de guardar.');
       validarSaldo(todos.filter(x=>x.fecha!==recibido.fecha).concat(recibido));
       store.put(recibido);
       if(fotos.length)galeria.put({fecha:recibido.fecha,fotos});
       else galeria.delete(recibido.fecha);
+      const e=N.parte(recibido,actual,fotos,almacenadas[0]?.fotos||[]);
+      if(e)avisos.put(e);
       return recibido;
-    });
+    },recibido.fecha);
   }
   async function importar(doc){
     if(doc?.proyecto!=='HCTG-F1-AJUSTE03'||doc.version!==1||!Array.isArray(doc.partes))throw Error('El archivo no corresponde a este Centro de Control.');
     const recibidos=doc.partes.map(normalizar);
     if(new Set(recibidos.map(r=>r.parte.fecha)).size!==recibidos.length)throw Error('El respaldo tiene fechas duplicadas.');
-    return transaccion((todos,store,galeria,almacenadas)=>{
+    return transaccion((todos,store,galeria,almacenadas,avisos)=>{
       const existentes=new Map(todos.map(r=>[r.fecha,r]));
       const fotosPorFecha=new Map(almacenadas.map(x=>[x.fecha,x.fotos]));
       const nuevos=[];
@@ -188,11 +219,12 @@
       for(const {parte,fotos} of nuevos){
         store.put(parte);
         if(fotos.length)galeria.put({fecha:parte.fecha,fotos});
+        avisos.put(N.parte(parte,null,fotos,[],true));
       }
       return nuevos.length;
     },true);
   }
 
-  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar});
+  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,tareasSinMetrado,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar,avisos:()=>N.cola(db),resolverAviso:(e,rev)=>N.resolver(db,e,rev)});
 })();
 

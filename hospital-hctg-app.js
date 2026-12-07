@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const M=window.HCTG;
+  const M=window.HCTG, P=window.HCTG_PLAN, G=window.HCTG_GESTION;
   const {puedeCargar}=window.HCTG_ACCESO;
   const {datos,info,porId}=M;
   const el=id=>document.getElementById(id);
@@ -15,8 +15,9 @@
   const textoEstado=r=>M.estados[r?.estado||'pendiente'];
   const etiquetaEstado=r=>'<span class="estado '+(r?.estado||'pendiente')+'">'+textoEstado(r)+'</span>';
   const deltaClass=n=>n==null?'':n<0?'negativo':n>0?'positivo':'';
-  const titulos={resumen:'Resumen de obra',cronograma:'Cronograma de ejecución',partidas:'Partidas de obra',diario:'Diario de obra',reportes:'Reportes de avance'};
+  const titulos={resumen:'Resumen de obra','plan-diario':'Plan diario',cronograma:'Cronograma de ejecución',partidas:'Partidas de obra',diario:'Diario de obra',gestion:'Procura y gastos',reportes:'Reportes de avance'};
   let loteFotos=null;
+  let hoyEquipo=M.hoy();
   let vista='resumen',fecha=M.hoy(),registros=[],listaLimite=35,imagen=0,edicion=null,sucio=false,guardarEnCurso=false,toastTimer;
   if(fecha<info.inicio)fecha=info.corte;
   const vigente=()=>registros.find(r=>r.fecha===fecha);
@@ -26,6 +27,7 @@
   const capOptions=datos.capitulos.map(c=>'<option value="'+c.id+'">'+c.id+' · '+esc(c.nombre)+'</option>').join('');
   for(const id of ['buscar-cap','medicion-cap'])el(id).insertAdjacentHTML('beforeend',capOptions);
   el('fecha').value=fecha;
+  el('fecha-pc').textContent='Hoy según tu equipo · '+fechaFmt(hoyEquipo,true);
   el('diario-lectura').hidden=puedeCargar;
   for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).disabled=!puedeCargar;
   el('respaldo-subir').hidden=!puedeCargar;
@@ -79,8 +81,8 @@
     ].join('');
     const d=M.calendario.get(fecha);
     el('prioridad').textContent=d?.programado||'No hay actividades programadas para este día.';
-    const frentes=datos.programa.filter(p=>p.inicio<=fecha&&p.fin>=fecha);
-    el('frentes').innerHTML=frentes.slice(0,3).map(p=>'<div class="frente"><b>'+p.id+'</b>'+esc(p.nombre)+'<small>'+esc(p.liberacion)+'</small></div>').join('')+
+    const frentes=P.seguimiento(registros,fecha).tareas.filter(t=>t.programada);
+    el('frentes').innerHTML=frentes.slice(0,3).map(({paquete:p,estado})=>'<div class="frente"><b>'+p.id+'</b>'+esc(p.nombre)+'<small>'+pillPlan(estado)+'</small></div>').join('')+
       (frentes.length>3?'<p class="nota" style="margin-top:8px">'+(frentes.length-3)+' actividades adicionales en el cronograma.</p>':'');
     el('capitulos-lista').innerHTML=datos.capitulos.map(c=>{
       const r=capituloAl(c,estado);
@@ -88,6 +90,70 @@
     }).join('');
     el('curva-nota').textContent=estado.partes?'El avance real se traza hasta la última jornada validada.':'El real aparecerá al validar el primer parte de obra.';
     dibujar();
+  }
+  const estadosPlan={hecha:'Hecha',parcial:'Parcial',pendiente:'Pendiente',reportada:'Reportada fuera del plan'};
+  const pillPlan=(estado,etiqueta=estadosPlan[estado])=>'<span class="agenda-estado '+estado+'">'+esc(etiqueta)+'</span>';
+  const conteoPlan=s=>s.hechas+' hechas · '+s.parciales+' parciales · '+s.pendientes+' pendientes';
+  function leyendaPendiente(s){
+    if(!s.parte)return 'Sin parte de obra';
+    if(s.parte.estado==='borrador')return 'Borrador sin validar';
+    if(s.parte.estado==='sin-produccion')return 'Sin producción declarada';
+    return 'Sin ejecución registrada para esta tarea';
+  }
+  function mostrarPlan(){
+    const s=P.seguimiento(registros,fecha);
+    el('plan-fecha').textContent=(fecha===hoyEquipo?'Hoy · ':'Fecha consultada · ')+fechaFmt(fecha,true);
+    el('plan-hoy').disabled=fecha===hoyEquipo||hoyEquipo<info.inicio;
+    el('plan-indicadores').innerHTML=[
+      kpi('Programadas',String(s.previstas),'Tareas del plan para este día'),
+      kpi('Hechas',String(s.hechas),'Metas diarias acreditadas'),
+      kpi('Por completar',String(s.pendientes+s.parciales),s.parciales+' parciales · '+s.pendientes+' pendientes'),
+      kpi('Disponibles',String(s.disponibilidad.length),'Frentes con prelaciones cumplidas')
+    ].join('');
+    el('plan-prioridad').innerHTML=s.dia?.programado?'<div><strong>Prioridad del programa</strong><p>'+esc(s.dia.programado)+'</p></div>'+
+      pillPlan(s.prioridadConfirmada?'hecha':'pendiente',s.prioridadConfirmada?'Confirmada':'Por confirmar'):
+      '<p class="nota">No hay una prioridad del programa para esta fecha.</p>';
+    el('plan-tareas').innerHTML=s.tareas.map(t=>{
+      const p=t.paquete;
+      const bloqueos=t.bloqueos.map(b=>b.id+' · '+(b.tipo==='CC'?'inicio':'cierre')+' de '+b.nombre);
+      const nota=t.estado==='pendiente'?leyendaPendiente(s):t.estado==='parcial'?'Se reportó avance y queda metrado programado para esa jornada.':
+        t.reportada?'Ejecución acreditada en el parte.':'Meta cubierta con avance validado de fechas anteriores.';
+      const metrado=t.detalle.map(a=>'<li><b>'+esc(a.id)+'</b> · '+esc(a.nombre)+'<small>Plan del día '+qFmt(a,a.plan)+
+        ' · Real del día '+qFmt(a,a.real)+'</small></li>').join('');
+      return '<details class="agenda-item"><summary><span><b class="id">'+esc(p.id)+'</b> · '+esc(p.nombre)+'</span>'+pillPlan(t.estado)+'</summary>'+
+        '<div><p class="nota">'+esc(nota)+'</p>'+(bloqueos.length?'<p class="agenda-bloqueo">Prelaciones por verificar · '+esc(bloqueos.join('; '))+'</p>':
+        '<p class="nota">Prelaciones cumplidas al corte.</p>')+'<p class="nota">Liberación · '+esc(p.liberacion)+'</p>'+
+        (metrado?'<ul class="agenda-metrado">'+metrado+'</ul>':p.hito?'':'<p class="nota">Trabajo dentro de la ventana del paquete, sin metrado previsto para esta fecha.</p>')+'</div></details>';
+    }).join('')||'<p class="jornada-vacia">No hay tareas con metrado previsto ni ejecución validada para esta fecha.</p>';
+    el('plan-disponibles').innerHTML=s.disponibilidad.map(t=>{
+      const p=t.paquete;
+      const ventana=p.inicio>fecha?'Inicio previsto '+fechaFmt(p.inicio)+' · posible adelanto':p.fin<fecha?'Fuera de la ventana prevista':'Dentro de la ventana prevista';
+      return '<div class="agenda-item lista"><div class="agenda-fila"><b>'+esc(p.id)+' · '+esc(p.nombre)+'</b>'+
+        pillPlan('disponible',t.iniciado?'Por continuar':'Disponible')+'</div>'+
+        '<p class="nota">'+esc(ventana)+'</p><p class="nota">Liberación · '+esc(p.liberacion)+'</p></div>';
+    }).join('')||'<p class="jornada-vacia">Todavía no hay frentes liberados por los partes validados.</p>';
+    G.pendientes(fecha);
+    const dias=P.jornadasPrevias(hoyEquipo);
+    el('plan-retro-rango').textContent=dias.length?fechaFmt(dias[0],true)+' al '+fechaFmt(dias.at(-1),true)+' · según la fecha de tu equipo':'Aún no hay jornadas anteriores desde el inicio del proyecto.';
+    const filas=dias.map(f=>{
+      const d=P.seguimiento(registros,f);
+      const parte=d.parte?etiquetaEstado(d.parte):pillPlan('pendiente','Sin parte');
+      const abrir=puedeCargar?(d.parte?'Abrir parte':'Registrar parte'):'Consultar parte';
+      return '<tr><td><b>'+fechaFmt(f,true)+'</b></td><td>'+esc(d.dia?.programado||'Sin actividades previstas')+
+        '<br><small>'+esc(conteoPlan(d))+'</small></td><td>'+parte+'</td><td><div class="agenda-acciones">'+
+        '<button class="boton secundario" type="button" data-plan-ver="'+f+'">Ver plan</button>'+
+        '<button class="boton primario" type="button" data-plan-parte="'+f+'">'+abrir+'</button></div></td></tr>';
+    }).join('');
+    el('plan-retro').innerHTML=filas?'<div class="scroll"><table class="tabla"><thead><tr><th>Jornada</th><th>Plan y estado de tareas</th><th>Parte</th><th>Acción</th></tr></thead><tbody>'+filas+'</tbody></table></div>':'';
+  }
+  function refrescarFechaEquipo(){
+    const actual=M.hoy();
+    if(actual===hoyEquipo)return;
+    const anterior=hoyEquipo;
+    hoyEquipo=actual;
+    el('fecha-pc').textContent='Hoy según tu equipo · '+fechaFmt(hoyEquipo,true);
+    if(fecha===anterior&&actual>=info.inicio&&!sucio&&!guardarEnCurso&&loteFotos!==edicion)cambiarFecha(actual);
+    else if(vista==='plan-diario')mostrarPlan();
   }
   function dibujar(){
     if(vista!=='resumen')return;
@@ -283,6 +349,26 @@
       throw Error('No se pudo preparar esta imagen.');
     }finally{URL.revokeObjectURL(url);}
   }
+  function seguimientoCampo(){
+    const dia=M.calendario.get(fecha), editable=puedeCargar&&hoyValido()&&!guardarEnCurso;
+    el('plan-campo-prioridad').textContent=dia?.programado||'Sin prioridad programada para esta jornada.';
+    el('parte-programa').checked=!!edicion.programaCumplido;
+    el('parte-programa').disabled=!editable||!dia?.programado;
+    const tareas=M.tareasSinMetrado(fecha);
+    el('tareas-campo').hidden=!tareas.length;
+    el('parte-tareas').innerHTML=tareas.map(p=>{
+      const elegida=(edicion.tareas||[]).includes(p.id);
+      return '<label class="confirmacion-hito"><input type="checkbox" data-tarea="'+esc(p.id)+'"'+(elegida?' checked':'')+
+        (editable?'':' disabled')+'> <b>'+esc(p.id)+' · '+esc(p.nombre)+'</b></label>';
+    }).join('');
+    const cerrados=new Set(registros.filter(r=>r.fecha!==fecha&&M.cuenta(r)).flatMap(r=>r.hitos||[]));
+    el('parte-hitos').innerHTML=datos.programa.filter(p=>p.hito).map(p=>{
+      const elegido=(edicion.hitos||[]).includes(p.id), cerrado=cerrados.has(p.id);
+      return '<label class="confirmacion-hito"><input type="checkbox" data-hito="'+esc(p.id)+'"'+
+        (elegido?' checked':'')+(!editable||cerrado?' disabled':'')+'> <span><b>'+esc(p.id)+' · '+esc(p.nombre)+
+        '</b><small>'+(cerrado?'Validado en otra jornada · ':'Previsto '+fechaFmt(p.inicio)+' · ')+esc(p.liberacion)+'</small></span></label>';
+    }).join('');
+  }
   function diario(){
     if(!edicion||edicion.fecha!==fecha)abrirParte();
     el('diario-titulo').textContent='Medición · '+fechaFmt(fecha,true);
@@ -291,6 +377,7 @@
     el('parte-guardar').disabled=!puedeAdjuntar();
     contraste();
     mediciones();
+    seguimientoCampo();
     fotosVista();
   }
   function fotosReporte(inicio,fin,enPeriodo){
@@ -341,9 +428,14 @@
     for(let f=rango.inicio;f<=rango.fin;f=M.sumarDias(f,1)){
       const r=periodo.find(x=>x.fecha===f), p=M.calendario.get(f);
       const registrado=r&&M.cuenta(r);
-      dias.push('<tr><td>'+fechaFmt(f)+'</td><td>'+esc(p?.programado||'—')+'</td><td>'+textoEstado(r)+'</td>'+
+      const seguimiento=P.seguimiento(registros,f);
+      const verificacion=p?.programado?'<br><small>'+(seguimiento.prioridadConfirmada?'Prioridad confirmada':'Prioridad por confirmar')+'</small>':'';
+      dias.push('<tr><td>'+fechaFmt(f)+'</td><td>'+esc(p?.programado||'—')+verificacion+'</td><td>'+textoEstado(r)+'</td>'+
        '<td>'+(registrado?[r.nota,r.incidencias].filter(Boolean).map(multi).join('<br>')||'—':'—')+'</td></tr>');
     }
+    const control=rango.inicio===rango.fin?P.seguimiento(registros,rango.fin):null;
+    const renglones=control?.tareas.map(t=>'<tr><td><b>'+esc(t.paquete.id)+'</b> · '+esc(t.paquete.nombre)+'</td><td>'+esc(estadosPlan[t.estado])+'</td></tr>').join('')||'';
+    const hitosReporte=enPeriodo.flatMap(r=>(r.hitos||[]).map(id=>'<li>'+fechaFmt(r.fecha)+' · '+esc(id)+' · '+esc(M.paquetes.get(id).nombre)+'</li>')).join('');
     const docK=(et,v)=>'<div><span>'+et+'</span><b>'+v+'</b></div>';
     el('reporte-vista').innerHTML='<div class="documento"><header class="doc-marca"><img src="hospital-hctg-addison.png" alt="ADDISON">'+
       '<div>SUMINISTROS ADDISON, C.A.<br><small>Ingeniería · Procura · Construcción · RIF J-40254910-5</small></div><small>'+codigo+' · REV. 00</small></header>'+
@@ -354,6 +446,8 @@
       (enPeriodo.length?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
       '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th><th>Evidencia</th></tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      (renglones?'<h2>Seguimiento de las tareas del día</h2><div class="scroll"><table class="tabla"><thead><tr><th>Actividad</th><th>Estado</th></tr></thead><tbody>'+renglones+'</tbody></table></div>':'')+
+      (hitosReporte?'<h2>Hitos validados</h2><ul>'+hitosReporte+'</ul>':'')+
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
       '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
     fotosReporte(rango.inicio,rango.fin,enPeriodo);
@@ -364,9 +458,11 @@
   }
   function render(){
     if(vista==='resumen')resumen();
+    if(vista==='plan-diario')mostrarPlan();
     if(vista==='cronograma')cronograma();
     if(vista==='partidas')partidasView();
     if(vista==='diario')diario();
+    if(vista==='gestion')G.mostrar();
     if(vista==='reportes')reporte();
   }
   function cambiarFecha(f){
@@ -382,6 +478,18 @@
 
   addEventListener('hashchange',activar);
   addEventListener('resize',dibujar);
+  addEventListener('focus',refrescarFechaEquipo);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescarFechaEquipo();});
+  setInterval(refrescarFechaEquipo,30000);
+  el('plan-hoy').addEventListener('click',()=>cambiarFecha(M.hoy()));
+  el('plan-retro').addEventListener('click',e=>{
+    const boton=e.target.closest('[data-plan-ver],[data-plan-parte]');
+    if(!boton)return;
+    const dia=boton.dataset.planVer||boton.dataset.planParte;
+    if(!cambiarFecha(dia))return;
+    if(boton.dataset.planParte)ir('diario');
+    else el('plan-diario').scrollIntoView({block:'start',behavior:'smooth'});
+  });
   el('fecha').addEventListener('change',e=>cambiarFecha(e.target.value));
   el('abrir-diario').addEventListener('click',()=>ir('diario'));
   el('hero-siguiente').addEventListener('click',()=>{imagen=(imagen+1)%datos.vistas.length;hero();});
@@ -422,6 +530,21 @@
     mediciones();contraste();fotosVista();
   });
   for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).addEventListener('input',()=>sucio=true);
+  el('parte-programa').addEventListener('change',e=>{edicion.programaCumplido=e.target.checked;sucio=true;});
+  el('parte-tareas').addEventListener('change',e=>{
+    const id=e.target.dataset.tarea;
+    if(!id||!puedeCargar||!hoyValido()||guardarEnCurso)return;
+    const seleccion=new Set(edicion.tareas||[]);
+    if(e.target.checked)seleccion.add(id);else seleccion.delete(id);
+    edicion.tareas=[...seleccion];sucio=true;
+  });
+  el('parte-hitos').addEventListener('change',e=>{
+    const id=e.target.dataset.hito;
+    if(!id||!puedeCargar||!hoyValido()||guardarEnCurso)return;
+    const seleccion=new Set(edicion.hitos||[]);
+    if(e.target.checked)seleccion.add(id);else seleccion.delete(id);
+    edicion.hitos=[...seleccion];sucio=true;
+  });
   el('parte-guardar').addEventListener('click',async()=>{
     if(!puedeAdjuntar())return;
     const i=el('medicion-cantidad'), seleccion=partidaActual();

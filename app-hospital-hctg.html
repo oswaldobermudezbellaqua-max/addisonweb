@@ -22,6 +22,9 @@
   if(!administrador&&(!Array.isArray(sesion.proy)||!sesion.proy.includes('hctg')))return;
   window.HCTG_ACCESO=Object.freeze({
     usuario:sesion.u,
+    puedeSolicitar:administrador||!!(sesion.perms?.solicitar||sesion.perms?.edit),
+    puedeGestion:administrador||!!sesion.perms?.edit,
+    puedeVerCostos:administrador||!!(sesion.perms?.eco||sesion.perms?.edit),
     puedeCargar:administrador||!!(sesion.perms?.diario||sesion.perms?.edit)
   });
 })();
@@ -39,9 +42,11 @@
   <nav>
    <a href="empresas.html?c=cvg"><span class="nav-icon" aria-hidden="true">‹</span>Volver a Proyectos</a>
    <a href="#resumen" data-view="resumen"><span class="nav-icon" aria-hidden="true">▦</span>Resumen</a>
+   <a href="#plan-diario" data-view="plan-diario"><span class="nav-icon" aria-hidden="true">▤</span>Plan diario</a>
    <a href="#cronograma" data-view="cronograma"><span class="nav-icon" aria-hidden="true">▤</span>Cronograma</a>
    <a href="#partidas" data-view="partidas"><span class="nav-icon" aria-hidden="true">≡</span>Partidas</a>
    <a href="#diario" data-view="diario"><span class="nav-icon" aria-hidden="true">⊕</span>Diario de obra</a>
+   <a href="#gestion" data-view="gestion"><span class="nav-icon" aria-hidden="true">▤</span>Procura y gastos</a>
    <a href="#reportes" data-view="reportes"><span class="nav-icon" aria-hidden="true">▧</span>Reportes</a>
   </nav>
   <details class="respaldo">
@@ -52,11 +57,19 @@
     <input id="respaldo-archivo" type="file" accept=".json,application/json" hidden>
    </div>
   </details>
+  <details class="respaldo avisos-wa">
+   <summary>Avisos por WhatsApp</summary>
+   <div><p id="wa-estado" aria-live="polite">Consultando estado del equipo…</p>
+    <label class="control">Código de vínculo<input type="password" id="wa-codigo" autocomplete="off" maxlength="69"></label>
+    <button type="button" class="boton discreto" id="wa-vincular">Vincular equipo</button>
+    <button type="button" class="boton discreto" id="wa-reintentar">Comprobar pendientes</button>
+   </div>
+  </details>
  </aside>
 
  <main id="contenido">
   <header class="barra">
-   <div><p class="etiqueta">Planificación · Fase 1</p><strong id="vista-titulo">Resumen de obra</strong><small class="usuario-hctg" id="usuario-hctg"></small></div>
+   <div><p class="etiqueta">Planificación · Fase 1</p><strong id="vista-titulo">Resumen de obra</strong><small class="usuario-hctg" id="usuario-hctg"></small><small class="usuario-hctg" id="fecha-pc"></small></div>
    <div class="barra-acciones"><label class="control fecha">Fecha de corte<input id="fecha" type="date" min="2026-11-30" aria-label="Fecha de corte"></label><button type="button" class="boton primario" id="abrir-diario">Registrar jornada</button></div>
   </header>
 
@@ -74,7 +87,7 @@
      <p id="curva-nota" class="nota"></p>
     </article>
     <article class="panel agenda">
-     <h2>Programa del día</h2><p id="prioridad"></p>
+     <h2>Programa del día</h2><p id="prioridad"></p><a class="enlace-plan" href="#plan-diario">Ver plan diario y últimos siete días →</a>
      <div id="frentes"></div>
      <a class="enlace" href="#cronograma">Ver cronograma completo</a>
     </article>
@@ -83,6 +96,19 @@
     <div class="panel-head"><div><h2>Avance por capítulo</h2><p>Plan acumulado y mediciones validadas al corte</p></div><a href="#partidas" class="boton secundario">Ver partidas</a></div>
     <div class="scroll"><table class="tabla" aria-label="Avance por capítulo"><thead><tr><th>Capítulo</th><th class="numero">Peso</th><th class="numero">Plan</th><th class="numero">Real</th><th class="numero">Desviación</th></tr></thead><tbody id="capitulos-lista"></tbody></table></div>
    </article>
+  </section>
+
+  <section id="plan-diario" class="vista" aria-label="Plan diario" hidden>
+   <div class="titulo-vista"><div class="panel-head"><div><h1>Plan diario</h1><p id="plan-fecha"></p></div>
+    <button type="button" class="boton secundario" id="plan-hoy">Ir a hoy</button></div></div>
+   <div class="kpis" id="plan-indicadores"></div>
+   <div class="rejilla agenda-rejilla">
+    <article class="panel"><h2>Tareas previstas y reportadas</h2><div id="plan-prioridad" class="agenda-prioridad"></div><div id="plan-tareas"></div></article>
+    <article class="panel"><h2>Disponibles por prelaciones</h2><p class="nota">Las validaciones de campo determinan qué frentes pueden iniciarse o continuar. Cada ficha muestra la condición de liberación.</p><div id="plan-disponibles"></div></article>
+   </div>
+   <article class="panel ancho"><div class="panel-head"><div><h2>Requerimientos pendientes al corte</h2></div>
+    <a class="boton secundario" href="#gestion">Abrir procura</a></div><div id="plan-insumos"></div></article>
+   <article class="panel ancho"><h2>Últimos siete días para reportar</h2><p class="nota" id="plan-retro-rango"></p><div id="plan-retro"></div></article>
   </section>
 
   <section id="cronograma" class="vista" aria-label="Cronograma" hidden>
@@ -143,6 +169,17 @@
      <label class="control">Actividades y ubicación<textarea id="parte-nota" rows="3" maxlength="2400" placeholder="Describe el frente y las actividades de la jornada."></textarea></label>
      <label class="control">Incidencias y restricciones<textarea id="parte-incidencias" rows="3" maxlength="2400" placeholder="Registra los bloqueos o decisiones de campo."></textarea></label>
     </div>
+    <section class="registro-fotos" aria-labelledby="plan-campo-titulo">
+     <h2 id="plan-campo-titulo">Programa e hitos de la jornada</h2>
+     <p class="nota" id="plan-campo-prioridad"></p>
+     <label class="confirmacion-plan"><input type="checkbox" id="parte-programa"> Confirmar que se cumplió la prioridad del día</label>
+     <details class="hitos-campo" id="tareas-campo"><summary>Registrar tareas sin metrado previsto</summary>
+      <p class="nota">Acredita las tareas de campo de esta fecha que no tienen cantidad programada para el día.</p><div id="parte-tareas"></div>
+     </details>
+     <details class="hitos-campo"><summary>Registrar hitos completados</summary>
+      <p class="nota">Marca un hito solo si puedes acreditar la condición indicada. Añade su referencia en el parte o en el registro fotográfico.</p><div id="parte-hitos"></div>
+     </details>
+    </section>
     <section class="registro-fotos" aria-labelledby="titulo-fotos">
  <div class="panel-head"><div><h2 id="titulo-fotos">Registro fotográfico</h2><p class="nota">Las fotos se guardan con el parte y aparecen en el PDF de las jornadas validadas.</p></div>
   <button class="boton secundario" type="button" id="fotos-adjuntar">Adjuntar fotos</button>
@@ -153,6 +190,37 @@
 </section>
 <div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
    </article>
+  </section>
+
+  <section id="gestion" class="vista" aria-label="Procura y gastos" hidden>
+   <div class="titulo-vista"><h1>Procura y gastos</h1><p>Requerimientos, recepciones y pagos vinculados al plan de obra.</p></div>
+   <div class="gestion-acciones" id="gestion-tabs" aria-label="Registros de gestión">
+    <button type="button" class="boton secundario" data-gestion="requerimientos">Requerimientos</button>
+    <button type="button" class="boton secundario" data-gestion="compras">Compras</button>
+    <button type="button" class="boton secundario" data-gestion="gastos">Gastos y reporte</button>
+   </div>
+   <article class="panel ancho gestion-panel">
+    <div class="panel-head"><h2 id="gestion-registro-titulo">Requerimientos de obra</h2>
+     <button type="button" class="boton primario" id="gestion-nuevo">Registrar requerimiento</button></div>
+    <p id="gestion-mensaje" class="nota gestion-mensaje" aria-live="polite"></p>
+    <form id="gestion-form" class="gestion-form" hidden>
+     <h3 id="gestion-form-titulo"></h3><div class="gestion-campos" id="gestion-campos"></div>
+     <div class="gestion-acciones"><button type="submit" class="boton primario" id="gestion-guardar">Guardar registro</button>
+      <button type="button" class="boton secundario" id="gestion-cancelar">Cancelar</button></div>
+    </form>
+    <div id="gestion-filtro-gastos" hidden>
+     <div class="gestion-acciones gestion-filtros"><label class="control">Desde<input type="date" id="gasto-desde"></label>
+      <label class="control">Hasta<input type="date" id="gasto-hasta"></label>
+      <button class="boton secundario" type="button" id="gestion-imprimir">Guardar reporte de gastos en PDF</button></div>
+     <div id="gestion-resumen-gastos"></div>
+    </div>
+    <div id="gestion-registros"></div>
+   </article>
+   <article class="panel ancho" id="gestion-respaldo"><h2>Respaldo de procura y gastos</h2><p class="nota">Los registros de gestión se guardan en este navegador.</p>
+    <div class="gestion-acciones"><button class="boton secundario" type="button" id="gestion-exportar">Descargar respaldo</button>
+     <button class="boton secundario" type="button" id="gestion-importar">Importar respaldo</button><input type="file" accept=".json,application/json" id="gestion-archivo" hidden></div>
+   </article>
+   <div id="gestion-documento" class="gestion-documento"></div>
   </section>
 
   <section id="reportes" class="vista" aria-label="Reportes" hidden>
@@ -175,7 +243,7 @@
   document.getElementById('estado-acceso').hidden=true;
   document.getElementById('hctg-contenido').hidden=false;
   document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
-  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-app.js']){
+  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-avisos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
     const script=document.createElement('script');
     script.src=archivo;
     script.async=false;
