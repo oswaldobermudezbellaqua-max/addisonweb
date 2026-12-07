@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const datos=window.HCTG_DATA, N=window.HCTG_AVISOS;
+  const datos=window.HCTG_DATA;
   const {info,dias,partidas,programa}=datos;
   const calendario=new Map(dias.map(d=>[d.fecha,d]));
   const porId=new Map(partidas.map(p=>[p.id,p]));
@@ -133,6 +133,7 @@
       const base=solicitud.result;
       if(!base.objectStoreNames.contains('partes'))base.createObjectStore('partes',{keyPath:'fecha'});
       if(!base.objectStoreNames.contains('fotos'))base.createObjectStore('fotos',{keyPath:'fecha'});
+      // Se conserva el esquema local de V137 para reutilizar los partes guardados.
       if(!base.objectStoreNames.contains('avisos'))base.createObjectStore('avisos',{keyPath:'id'});
     };
     solicitud.onsuccess=()=>{solicitud.result.onversionchange=()=>solicitud.result.close();resolve(solicitud.result);};
@@ -169,19 +170,19 @@
   async function transaccion(operar,incluirFotos=false){
     const base=await db;
     return new Promise((resolve,reject)=>{
-      const tx=base.transaction(['partes','fotos','avisos'],'readwrite'), store=tx.objectStore('partes'), galeria=tx.objectStore('fotos'), avisos=tx.objectStore('avisos');
+      const tx=base.transaction(['partes','fotos'],'readwrite'), store=tx.objectStore('partes'), galeria=tx.objectStore('fotos');
       const req=store.getAll();
       let resultado, motivo;
       req.onsuccess=()=>{
         const aplicar=fotos=>{
-          try{resultado=operar(req.result,store,galeria,fotos,avisos);}
+          try{resultado=operar(req.result,store,galeria,fotos);}
           catch(e){motivo=e;tx.abort();}
         };
         if(!incluirFotos){aplicar([]);return;}
-        const almacenadas=incluirFotos===true?galeria.getAll():galeria.get(incluirFotos);
-        almacenadas.onsuccess=()=>aplicar(incluirFotos===true?almacenadas.result:almacenadas.result?[almacenadas.result]:[]);
+        const almacenadas=galeria.getAll();
+        almacenadas.onsuccess=()=>aplicar(almacenadas.result);
       };
-      tx.oncomplete=()=>{resolve(resultado);N.despertar();};
+      tx.oncomplete=()=>resolve(resultado);
       tx.onabort=()=>reject(motivo||Error('El navegador no pudo guardar el parte.'));
       tx.onerror=()=>reject(motivo||Error('El navegador no pudo guardar el parte.'));
     });
@@ -189,23 +190,21 @@
   async function guardar(r,version){
     const {parte:recibido,fotos}=normalizar(r);
     recibido.actualizado=new Date().toISOString();
-    return transaccion((todos,store,galeria,almacenadas,avisos)=>{
+    return transaccion((todos,store,galeria)=>{
       const actual=todos.find(x=>x.fecha===recibido.fecha);
       if((actual?.actualizado||'')!==version)throw Error('El parte cambió en otra pestaña. Abre de nuevo la fecha antes de guardar.');
       validarSaldo(todos.filter(x=>x.fecha!==recibido.fecha).concat(recibido));
       store.put(recibido);
       if(fotos.length)galeria.put({fecha:recibido.fecha,fotos});
       else galeria.delete(recibido.fecha);
-      const e=N.parte(recibido,actual,fotos,almacenadas[0]?.fotos||[]);
-      if(e)avisos.put(e);
       return recibido;
-    },recibido.fecha);
+    });
   }
   async function importar(doc){
     if(doc?.proyecto!=='HCTG-F1-AJUSTE03'||doc.version!==1||!Array.isArray(doc.partes))throw Error('El archivo no corresponde a este Centro de Control.');
     const recibidos=doc.partes.map(normalizar);
     if(new Set(recibidos.map(r=>r.parte.fecha)).size!==recibidos.length)throw Error('El respaldo tiene fechas duplicadas.');
-    return transaccion((todos,store,galeria,almacenadas,avisos)=>{
+    return transaccion((todos,store,galeria,almacenadas)=>{
       const existentes=new Map(todos.map(r=>[r.fecha,r]));
       const fotosPorFecha=new Map(almacenadas.map(x=>[x.fecha,x.fotos]));
       const nuevos=[];
@@ -219,12 +218,11 @@
       for(const {parte,fotos} of nuevos){
         store.put(parte);
         if(fotos.length)galeria.put({fecha:parte.fecha,fotos});
-        avisos.put(N.parte(parte,null,fotos,[],true));
       }
       return nuevos.length;
     },true);
   }
 
-  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,tareasSinMetrado,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar,avisos:()=>N.cola(db),resolverAviso:(e,rev)=>N.resolver(db,e,rev)});
+  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,tareasSinMetrado,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar});
 })();
 

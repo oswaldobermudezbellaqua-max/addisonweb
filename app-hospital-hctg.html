@@ -44,10 +44,12 @@
    <a href="#resumen" data-view="resumen"><span class="nav-icon" aria-hidden="true">▦</span>Resumen</a>
    <a href="#plan-diario" data-view="plan-diario"><span class="nav-icon" aria-hidden="true">▤</span>Plan diario</a>
    <a href="#cronograma" data-view="cronograma"><span class="nav-icon" aria-hidden="true">▤</span>Cronograma</a>
+   <a href="#gantt-curva" data-view="gantt-curva"><span class="nav-icon" aria-hidden="true">▥</span>Diagrama Gantt y Curva S</a>
    <a href="#partidas" data-view="partidas"><span class="nav-icon" aria-hidden="true">≡</span>Partidas</a>
    <a href="#diario" data-view="diario"><span class="nav-icon" aria-hidden="true">⊕</span>Diario de obra</a>
    <a href="#gestion" data-view="gestion"><span class="nav-icon" aria-hidden="true">▤</span>Procura y gastos</a>
    <a href="#reportes" data-view="reportes"><span class="nav-icon" aria-hidden="true">▧</span>Reportes</a>
+   <a href="#guia" data-view="guia"><span class="nav-icon" aria-hidden="true">?</span>Guía de uso</a>
   </nav>
   <details class="respaldo">
    <summary>Respaldo de registros</summary>
@@ -57,20 +59,12 @@
     <input id="respaldo-archivo" type="file" accept=".json,application/json" hidden>
    </div>
   </details>
-  <details class="respaldo avisos-wa">
-   <summary>Avisos por WhatsApp</summary>
-   <div><p id="wa-estado" aria-live="polite">Consultando estado del equipo…</p>
-    <label class="control">Código de vínculo<input type="password" id="wa-codigo" autocomplete="off" maxlength="69"></label>
-    <button type="button" class="boton discreto" id="wa-vincular">Vincular equipo</button>
-    <button type="button" class="boton discreto" id="wa-reintentar">Comprobar pendientes</button>
-   </div>
-  </details>
  </aside>
 
  <main id="contenido">
   <header class="barra">
    <div><p class="etiqueta">Planificación · Fase 1</p><strong id="vista-titulo">Resumen de obra</strong><small class="usuario-hctg" id="usuario-hctg"></small><small class="usuario-hctg" id="fecha-pc"></small></div>
-   <div class="barra-acciones"><label class="control fecha">Fecha de corte<input id="fecha" type="date" min="2026-11-30" aria-label="Fecha de corte"></label><button type="button" class="boton primario" id="abrir-diario">Registrar jornada</button></div>
+   <div class="barra-acciones"><label class="control fecha" id="control-fecha-corte">Fecha de corte<input id="fecha" type="date" min="2026-11-30" aria-label="Fecha de corte"></label><button type="button" class="boton primario" id="abrir-diario">Registrar jornada</button></div>
   </header>
 
   <section id="resumen" class="vista" aria-label="Resumen">
@@ -78,6 +72,7 @@
     <div class="hero-contenido"><span class="hero-etiqueta">HOSPITAL HCTG DE CVG</span><h1>Centro de<br>Imagenología</h1><p>Tomografía y resonancia magnética</p></div>
     <div class="hero-selector"><span id="hero-caption">Visualización de diseño · Fachada principal</span><button id="hero-siguiente" type="button" class="boton hero-btn">Cambiar vista</button></div>
    </div>
+   <div class="inicio-atajos"><a href="#plan-diario" class="enlace">Ver el plan del día</a><a href="#gantt-curva" class="enlace">Consultar un lapso</a><a href="#guia" class="enlace">Cómo usar el Hospital</a></div>
    <div class="kpis" id="kpis" aria-live="polite"></div>
    <div class="rejilla">
     <article class="panel">
@@ -112,7 +107,7 @@
   </section>
 
   <section id="cronograma" class="vista" aria-label="Cronograma" hidden>
-   <div class="titulo-vista"><h1>Cronograma de ejecución</h1><p>Ventanas de control +20, prelaciones y liberaciones del programa maestro.</p></div>
+   <div class="titulo-vista"><h1>Cronograma de ejecución</h1><p>Consulta las fechas de cada paquete y los trabajos que deben completarse para iniciarlo.</p></div>
    <div class="kpis plan-kpis" id="plan-kpis"></div>
    <article class="panel">
     <div class="panel-head"><div><h2>Programa maestro</h2><p id="gantt-total"></p></div><label class="control">Filtrar<select id="gantt-filtro"><option value="">Paquetes e hitos</option><option value="hitos">Solo hitos</option><option value="actual">Activos al corte</option></select></label></div>
@@ -121,8 +116,49 @@
    <article class="panel ancho"><h2>Restricciones de la línea base</h2><div class="scroll"><table class="tabla"><thead><tr><th>Restricción</th><th>Objetivo</th><th>Responsable propuesto</th><th>Condición de cierre</th></tr></thead><tbody id="restricciones-lista"></tbody></table></div></article>
   </section>
 
+  <section id="gantt-curva" class="vista" aria-labelledby="titulo-periodo" hidden>
+   <div class="titulo-vista"><h1 id="titulo-periodo">Diagrama Gantt y Curva S</h1><p>Elige un lapso para ver el avance acumulado y las actividades programadas en esas fechas.</p></div>
+   <article class="panel">
+    <form id="periodo-form" class="periodo-form" novalidate aria-describedby="periodo-error">
+     <label class="control">Desde<input type="date" id="periodo-desde" required></label>
+     <label class="control">Hasta<input type="date" id="periodo-hasta" required></label>
+     <div class="periodo-acciones"><button type="submit" class="boton primario">Aplicar fechas</button>
+      <button type="button" class="boton secundario" id="periodo-completo">Proyecto completo</button></div>
+    </form>
+    <p class="periodo-error" id="periodo-error" role="status" hidden></p>
+    <p class="nota" id="periodo-activo" aria-live="polite"></p>
+   </article>
+   <article class="panel ancho">
+    <div class="panel-head"><div><h2>Curva S de avance físico</h2><p>Los porcentajes se acumulan desde el inicio de la obra. La línea verde es la referencia para medir la brecha.</p></div></div>
+    <div class="mini-kpis periodo-kpis" id="periodo-kpis"></div>
+    <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>
+    <canvas id="curva-periodo" role="img" aria-label="Curva S del lapso seleccionado" aria-describedby="periodo-activo periodo-kpis periodo-real-nota"></canvas>
+    <p class="nota" id="periodo-real-nota"></p>
+   </article>
+   <article class="panel ancho">
+    <div class="panel-head"><div><h2>Diagrama Gantt</h2><p id="periodo-gantt-nota"></p></div><span class="nota" id="periodo-gantt-total"></span></div>
+    <p class="nota periodo-deslizar">Desliza el diagrama hacia los lados para recorrer las fechas.</p>
+    <div id="gantt-periodo" class="scroll gantt" tabindex="0" role="region" aria-label="Actividades e hitos programados en el lapso"></div>
+   </article>
+  </section>
+
+  <section id="guia" class="vista" aria-labelledby="titulo-guia" hidden>
+   <div class="titulo-vista"><h1 id="titulo-guia">Cómo usar el control de obra del Hospital</h1><p>Consulta el Resumen para ver el estado general de la obra y sigue estos pasos para preparar cada reporte.</p></div>
+   <div class="guia-fechas">
+    <article class="panel"><h2>Fecha de corte</h2><p>Selecciona arriba el día que quieres consultar. En Diario de obra, esa será la fecha del parte.</p></article>
+    <article class="panel"><h2>Lapso de fechas</h2><p>En Diagrama Gantt y Curva S, usa Desde y Hasta para consultar ambos gráficos juntos.</p></article>
+   </div>
+   <ol class="guia-pasos">
+    <li class="panel"><h2>Planifica la jornada</h2><p>En Plan diario, verifica qué tareas están previstas, cuáles se reportaron y cuáles están disponibles por prelaciones. En Cronograma, abre un paquete para ver sus dependencias y condiciones de liberación.</p><a class="enlace" href="#plan-diario">Abrir Plan diario</a> <a class="enlace" href="#cronograma">Abrir Cronograma</a></li>
+    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta las evidencias. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
+    <li class="panel"><h2>Confirma y compara el avance</h2><p>Revisa la estimación del parte abierto. Al guardarlo como Validado, su avance se incorpora a la línea roja. Usa el Gantt para ver cuándo está programado cada paquete y la Curva S para compararlo con el plan.</p><a class="enlace" href="#gantt-curva">Abrir Diagrama Gantt y Curva S</a> <a class="enlace" href="#resumen">Abrir Resumen</a></li>
+    <li class="panel"><h2>Registra procura y gastos</h2><p>Carga los requerimientos, compras y gastos de la obra. Consulta las solicitudes pendientes mientras planificas la jornada.</p><a class="enlace" href="#gestion">Abrir Procura y gastos</a></li>
+    <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Imprimir o guardar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
+   </ol>
+  </section>
+
   <section id="partidas" class="vista" aria-label="Partidas" hidden>
-   <div class="titulo-vista"><h1>Partidas de obra</h1><p>Ajuste 03 · Cantidades, ventanas de ejecución y contraste al corte.</p></div>
+   <div class="titulo-vista"><h1>Partidas de obra</h1><p>Busca por código o descripción y revisa el avance de cada partida en la fecha de corte.</p></div>
    <article class="panel">
     <div class="panel-head filtros">
      <label class="control buscar">Buscar partida<input id="buscar" type="search" placeholder="Número, código o descripción"></label>
@@ -135,7 +171,7 @@
   </section>
 
   <section id="diario" class="vista" aria-label="Diario de obra" hidden>
-   <div class="titulo-vista"><h1>Diario de obra</h1><p id="diario-intro">Registra la cantidad ejecutada durante la jornada.</p></div>
+   <div class="titulo-vista"><h1>Diario de obra</h1><p id="diario-intro">Elige la fecha de corte y registra las cantidades ejecutadas ese día.</p></div>
    <div class="rejilla diario-rejilla">
     <article class="panel">
      <div class="panel-head"><div><h2 id="diario-titulo">Medición de la jornada</h2><p id="diario-estado"></p></div></div>
@@ -169,16 +205,13 @@
      <label class="control">Actividades y ubicación<textarea id="parte-nota" rows="3" maxlength="2400" placeholder="Describe el frente y las actividades de la jornada."></textarea></label>
      <label class="control">Incidencias y restricciones<textarea id="parte-incidencias" rows="3" maxlength="2400" placeholder="Registra los bloqueos o decisiones de campo."></textarea></label>
     </div>
-    <section class="registro-fotos" aria-labelledby="plan-campo-titulo">
-     <h2 id="plan-campo-titulo">Programa e hitos de la jornada</h2>
-     <p class="nota" id="plan-campo-prioridad"></p>
-     <label class="confirmacion-plan"><input type="checkbox" id="parte-programa"> Confirmar que se cumplió la prioridad del día</label>
-     <details class="hitos-campo" id="tareas-campo"><summary>Registrar tareas sin metrado previsto</summary>
-      <p class="nota">Acredita las tareas de campo de esta fecha que no tienen cantidad programada para el día.</p><div id="parte-tareas"></div>
-     </details>
-     <details class="hitos-campo"><summary>Registrar hitos completados</summary>
-      <p class="nota">Marca un hito solo si puedes acreditar la condición indicada. Añade su referencia en el parte o en el registro fotográfico.</p><div id="parte-hitos"></div>
-     </details>
+    <section class="registro-fotos curva-jornada" aria-labelledby="curva-jornada-titulo">
+     <div class="panel-head"><div><h2 id="curva-jornada-titulo">Curva S del plan de ejecución</h2><p class="nota" id="curva-jornada-fecha"></p></div>
+      <label class="control">Vista<select id="curva-jornada-alcance"><option value="completo">Cronograma completo</option><option value="arranque">Primeros 30 días</option></select></label></div>
+     <div class="mini-kpis curva-jornada-kpis" id="curva-jornada-kpis" aria-live="polite"></div>
+     <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>
+     <canvas id="curva-jornada" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado"></canvas>
+     <p class="nota" id="curva-jornada-nota"></p><p class="nota fuente-curva">Fuente · ADD-HCTG-CTR-01 Rev00, hoja Diaria</p>
     </section>
     <section class="registro-fotos" aria-labelledby="titulo-fotos">
  <div class="panel-head"><div><h2 id="titulo-fotos">Registro fotográfico</h2><p class="nota">Las fotos se guardan con el parte y aparecen en el PDF de las jornadas validadas.</p></div>
@@ -188,12 +221,23 @@
  <p class="nota" id="fotos-estado" aria-live="polite"></p>
  <div class="fotos-edicion" id="fotos-lista"></div>
 </section>
+    <details class="registro-fotos detalles-jornada">
+     <summary id="plan-campo-titulo">Programa e hitos de la jornada</summary>
+     <p class="nota" id="plan-campo-prioridad"></p>
+     <label class="confirmacion-plan"><input type="checkbox" id="parte-programa"> Confirmar que se cumplió la prioridad del día</label>
+     <details class="hitos-campo" id="tareas-campo"><summary>Registrar tareas sin metrado previsto</summary>
+      <p class="nota">Acredita las tareas de campo de esta fecha que no tienen cantidad programada para el día.</p><div id="parte-tareas"></div>
+     </details>
+     <details class="hitos-campo"><summary>Registrar hitos completados</summary>
+      <p class="nota">Marca un hito solo si puedes acreditar la condición indicada. Añade su referencia en el parte o en el registro fotográfico.</p><div id="parte-hitos"></div>
+     </details>
+    </details>
 <div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
    </article>
   </section>
 
   <section id="gestion" class="vista" aria-label="Procura y gastos" hidden>
-   <div class="titulo-vista"><h1>Procura y gastos</h1><p>Requerimientos, recepciones y pagos vinculados al plan de obra.</p></div>
+   <div class="titulo-vista"><h1>Procura y gastos</h1><p>Registra las solicitudes de materiales, las compras y los gastos de la obra.</p></div>
    <div class="gestion-acciones" id="gestion-tabs" aria-label="Registros de gestión">
     <button type="button" class="boton secundario" data-gestion="requerimientos">Requerimientos</button>
     <button type="button" class="boton secundario" data-gestion="compras">Compras</button>
@@ -224,7 +268,7 @@
   </section>
 
   <section id="reportes" class="vista" aria-label="Reportes" hidden>
-   <div class="titulo-vista"><h1>Reportes de avance</h1><p>Documentos de obra en formato ADDISON.</p></div>
+   <div class="titulo-vista"><h1>Reportes de avance</h1><p>Elige el tipo de reporte, revisa la vista previa y guarda el PDF con el formato ADDISON.</p></div>
    <article class="panel">
     <div class="panel-head"><div><h2>Vista de impresión</h2><p id="reporte-rango"></p></div><div class="acciones-reporte">
      <label class="control">Tipo de reporte<select id="reporte-tipo"><option value="diario">Diario</option><option value="semanal">Semanal</option></select></label>
@@ -243,7 +287,7 @@
   document.getElementById('estado-acceso').hidden=true;
   document.getElementById('hctg-contenido').hidden=false;
   document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
-  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-avisos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
+  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-curva.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
     const script=document.createElement('script');
     script.src=archivo;
     script.async=false;

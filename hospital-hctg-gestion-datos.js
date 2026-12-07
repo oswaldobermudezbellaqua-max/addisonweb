@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const M=window.HCTG, A=window.HCTG_ACCESO, N=window.HCTG_AVISOS;
+  const M=window.HCTG, A=window.HCTG_ACCESO;
   const tipos=['requerimientos','compras','gastos'];
   const clases={material:'Material',equipo:'Equipo',herramienta:'Herramienta'};
   const monedas={USD:'USD',VES:'Bs'};
@@ -112,6 +112,7 @@
       const req=indexedDB.open('addison-hctg-gestion',2);
       req.onupgradeneeded=()=>{
         if(!req.result.objectStoreNames.contains('gestion'))req.result.createObjectStore('gestion');
+        // Se conserva el esquema local de V137 para reutilizar la gestión guardada.
         if(!req.result.objectStoreNames.contains('avisos'))req.result.createObjectStore('avisos',{keyPath:'id'});
       };
       req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};
@@ -122,16 +123,16 @@
   async function transaccion(operar=null){
     const base=await abrir();
     return new Promise((resolve,reject)=>{
-      const tx=base.transaction(operar?['gestion','avisos']:['gestion'],operar?'readwrite':'readonly'),store=tx.objectStore('gestion');
+      const tx=base.transaction('gestion',operar?'readwrite':'readonly'), store=tx.objectStore('gestion');
       const req=store.get('registros');
       let resultado,error;
       req.onsuccess=()=>{
         try{
           resultado=req.result||vacio();
-          if(operar){operar(resultado,tx.objectStore('avisos'));comprobar(resultado);store.put(resultado,'registros');}
+          if(operar){operar(resultado);comprobar(resultado);store.put(resultado,'registros');}
         }catch(e){error=e;tx.abort();}
       };
-      tx.oncomplete=()=>{resolve(resultado);if(operar)N.despertar();};
+      tx.oncomplete=()=>resolve(resultado);
       tx.onabort=()=>reject(error||Error('El navegador no pudo guardar el registro.'));
     });
   }
@@ -144,7 +145,7 @@
   async function leer(){return visible(await transaccion());}
   async function guardar(tipo,r){
     if(!tipos.includes(tipo)||!puedeEditar(tipo))throw Error('Tu cuenta no tiene permiso para esta operación.');
-    return visible(await transaccion((datos,avisos)=>{
+    return visible(await transaccion(datos=>{
       const previo=r.id?obtener(datos[tipo],r.id):null;
       if(r.id&&(!previo||previo.revision!==r.revision))throw Error('El registro cambió. Ábrelo de nuevo antes de guardar.');
       let valores=r;
@@ -154,20 +155,18 @@
       }
       const limpio=normalizar(tipo,{...valores,id:previo?.id||crypto.randomUUID(),autor:previo?.autor||A.usuario,revision:(previo?.revision||0)+1});
       datos[tipo]=datos[tipo].filter(x=>x.id!==limpio.id).concat(limpio);
-      const e=N.gestion(tipo,limpio,previo);
-      if(e)avisos.put(e);
     }));
   }
   async function importar(doc){
     if(!A.puedeGestion)throw Error('Tu cuenta no tiene permiso para importar la gestión.');
     if(doc?.proyecto!=='HCTG-GESTION'||doc.version!==1||!tipos.every(t=>Array.isArray(doc.datos?.[t])))
       throw Error('Selecciona un respaldo de procura y gastos del hospital.');
-    return transaccion((datos,avisos)=>{
+    return transaccion(datos=>{
       for(const tipo of tipos){
         for(const fila of doc.datos[tipo]){
           const r=normalizar(tipo,fila), previo=obtener(datos[tipo],r.id);
           if(previo&&JSON.stringify(previo)!==JSON.stringify(r))throw Error('El respaldo trae una versión distinta de «'+r.descripcion+'».');
-          if(!previo){datos[tipo].push(r);avisos.put(N.gestion(tipo,r,null,true));}
+          if(!previo)datos[tipo].push(r);
         }
       }
     });
@@ -177,6 +176,6 @@
     for(const g of gastos.filter(activo))suma[g.moneda]+=Math.round(g.importe*100);
     return {USD:suma.USD/100,VES:suma.VES/100};
   }
-  window.HCTG_GESTION_DATOS=Object.freeze({vacio,tipos,clases,monedas,activo,puedeEditar,estadoReq,pagado,leer,guardar,importar,totales,avisos:()=>N.cola(abrir()),resolverAviso:(e,rev)=>N.resolver(abrir(),e,rev)});
+  window.HCTG_GESTION_DATOS=Object.freeze({vacio,tipos,clases,monedas,activo,puedeEditar,estadoReq,pagado,leer,guardar,importar,totales});
 })();
 

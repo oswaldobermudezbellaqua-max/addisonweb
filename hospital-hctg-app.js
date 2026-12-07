@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const M=window.HCTG, P=window.HCTG_PLAN, G=window.HCTG_GESTION;
+  const M=window.HCTG, P=window.HCTG_PLAN, G=window.HCTG_GESTION, C=window.HCTG_CURVA;
   const {puedeCargar}=window.HCTG_ACCESO;
   const {datos,info,porId}=M;
   const el=id=>document.getElementById(id);
@@ -15,8 +15,9 @@
   const textoEstado=r=>M.estados[r?.estado||'pendiente'];
   const etiquetaEstado=r=>'<span class="estado '+(r?.estado||'pendiente')+'">'+textoEstado(r)+'</span>';
   const deltaClass=n=>n==null?'':n<0?'negativo':n>0?'positivo':'';
-  const titulos={resumen:'Resumen de obra','plan-diario':'Plan diario',cronograma:'Cronograma de ejecución',partidas:'Partidas de obra',diario:'Diario de obra',gestion:'Procura y gastos',reportes:'Reportes de avance'};
-  let loteFotos=null;
+  const titulos={resumen:'Resumen de obra','plan-diario':'Plan diario',cronograma:'Cronograma de ejecución','gantt-curva':'Diagrama Gantt y Curva S',guia:'Guía de uso',partidas:'Partidas de obra',diario:'Diario de obra',gestion:'Procura y gastos',reportes:'Reportes de avance'};
+  let loteFotos=null,datosCurvaJornada=null,datosCurvaInforme=null,datosCurvaPeriodo=null;
+  let periodo={desde:info.inicio,hasta:info.finControl};
   let hoyEquipo=M.hoy();
   let vista='resumen',fecha=M.hoy(),registros=[],listaLimite=35,imagen=0,edicion=null,sucio=false,guardarEnCurso=false,toastTimer;
   if(fecha<info.inicio)fecha=info.corte;
@@ -27,6 +28,9 @@
   const capOptions=datos.capitulos.map(c=>'<option value="'+c.id+'">'+c.id+' · '+esc(c.nombre)+'</option>').join('');
   for(const id of ['buscar-cap','medicion-cap'])el(id).insertAdjacentHTML('beforeend',capOptions);
   el('fecha').value=fecha;
+  for(const id of ['periodo-desde','periodo-hasta'])el(id).min=info.inicio;
+  el('periodo-desde').value=periodo.desde;
+  el('periodo-hasta').value=periodo.hasta;
   el('fecha-pc').textContent='Hoy según tu equipo · '+fechaFmt(hoyEquipo,true);
   el('diario-lectura').hidden=puedeCargar;
   for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).disabled=!puedeCargar;
@@ -54,6 +58,7 @@
       else a.removeAttribute('aria-current');
     }
     el('vista-titulo').textContent=titulos[vista];
+    el('control-fecha-corte').hidden=vista==='gantt-curva'||vista==='guia';
     render();
   }
   function ir(destino){
@@ -189,10 +194,78 @@
     ctx.strokeStyle='#ad4c40';ctx.lineWidth=1;ctx.setLineDash([3,3]);
     ctx.beginPath();ctx.moveTo(x(fecha),pad.t);ctx.lineTo(x(fecha),alto-pad.b);ctx.stroke();ctx.setLineDash([]);
   }
+  function dibujarGantt(contenedor,paquetes,{desde,hasta},corte=null){
+    if(!paquetes.length){
+      contenedor.innerHTML='<p class="jornada-vacia">Sin paquetes ni hitos programados en estas fechas.</p>';
+      return;
+    }
+    const dias=M.diasEntre(desde,hasta)+1;
+    const pos=d=>100*Math.max(0,Math.min(dias,M.diasEntre(desde,d)))/dias;
+    const centro=d=>pos(d)+50/dias;
+    const marcas=C.fechasEje(desde,hasta,7);
+    const eje=marcas.map(d=>'<span class="gantt-fecha" style="left:clamp(16px,'+centro(d)+'%,calc(100% - 16px))">'+fechaFmt(d)+'</span>').join('');
+    const regla=marcas.slice(1,-1).map(d=>'<span class="gantt-rejilla" style="left:'+centro(d)+'%" aria-hidden="true"></span>').join('');
+    const marcaCorte=corte&&corte>=desde&&corte<=hasta?
+      '<span class="gantt-corte" style="left:'+centro(corte)+'%" aria-hidden="true"></span>':'';
+    const filas=paquetes.map(p=>{
+      const inicio=pos(p.inicio), fin=pos(M.sumarDias(p.fin,1));
+      const posicion=p.hito?'left:'+centro(p.inicio)+'%':'left:'+inicio+'%;width:'+(fin-inicio)+'%';
+      return '<div class="gantt-renglon" data-paquete="'+esc(p.id)+'"><div class="gantt-fila"><details><summary><b class="id">'+esc(p.id)+'</b> · '+esc(p.nombre)+'</summary>'+
+        '<small>'+fechaFmt(p.inicio,true)+' al '+fechaFmt(p.fin,true)+' · '+esc(p.responsable)+'</small>'+
+        '<small><b>Prelaciones</b> '+esc(p.pre||'Inicio')+'<br><b>Liberación</b> '+esc(p.liberacion)+'</small>'+
+        '</details></div><div class="gantt-fila"><div class="gantt-track" title="'+esc(p.nombre)+' · '+fechaFmt(p.inicio,true)+' – '+fechaFmt(p.fin,true)+'">'+
+        regla+'<span class="gantt-barra '+(p.hito?'gantt-hito':'')+'" style="'+posicion+'"></span>'+marcaCorte+'</div></div></div>';
+    }).join('');
+    contenedor.innerHTML='<div class="gantt-grid"><div class="gantt-renglon gantt-cabecera"><div class="gantt-tit">Paquete o hito</div>'+
+      '<div class="gantt-eje" aria-label="Fechas del cronograma">'+eje+'</div></div>'+filas+'</div>';
+  }
+
+  function dibujarCurvaPeriodo(){
+    if(vista==='gantt-curva'&&datosCurvaPeriodo)C.dibujar(el('curva-periodo'),datosCurvaPeriodo,{rango:periodo});
+  }
+  function mostrarPeriodo(){
+    const {desde,hasta}=periodo;
+    const hoy=M.hoy(),limite=hoy>info.finControl?hoy:info.finControl;
+    for(const id of ['periodo-desde','periodo-hasta'])el(id).max=limite;
+    el('periodo-activo').textContent=fechaFmt(desde,true)+' al '+fechaFmt(hasta,true)+' · '+(desde===hasta?'1 día calendario':(M.diasEntre(desde,hasta)+1)+' días calendario');
+    const corte=datosCurvaPeriodo=C.preparar(registros,hasta);
+    const ultimo=corte.real.at(-1)?.[0];
+    const partes=corte.real.filter(([f])=>f>=desde).length;
+    const diferencia=corte.validado===null?null:corte.validado-corte.plan;
+    el('periodo-kpis').innerHTML=miniIndicador('Plan +20 al cierre',C.porcentaje(corte.plan))+
+      miniIndicador('Real acumulado al cierre',C.porcentaje(corte.validado))+
+      miniIndicador('Brecha al cierre',C.brecha(diferencia),deltaClass(diferencia));
+    el('periodo-real-nota').textContent=partes
+      ? (partes===1?'Un parte confirmado en el lapso.':'Partes confirmados en el lapso: '+partes+'.')+' Último real al '+fechaFmt(ultimo,true)+'.'
+      : 'Sin partes confirmados en el lapso.'+(ultimo?' El real acumulado corresponde al '+fechaFmt(ultimo,true)+'.':' La serie real comienza con el primer parte validado.');
+    dibujarCurvaPeriodo();
+    const paquetes=datos.programa.filter(p=>p.inicio<=hasta&&p.fin>=desde);
+    el('periodo-gantt-nota').textContent=paquetes.length
+      ? 'Las barras muestran las ventanas de trabajo y los rombos marcan los hitos. Abre un renglón para ver sus prelaciones.'
+      : 'Selecciona otras fechas para consultar las actividades del programa maestro.';
+    el('periodo-gantt-total').textContent=paquetes.length===1?'1 paquete o hito':paquetes.length+' paquetes e hitos';
+    dibujarGantt(el('gantt-periodo'),paquetes,periodo);
+  }
+  function aplicarPeriodo(desde,hasta){
+    const error=el('periodo-error'), inicio=el('periodo-desde'), fin=el('periodo-hasta');
+    let mensaje='';
+    if(!M.fechaValida(desde)||!M.fechaValida(hasta))mensaje='Completa ambas fechas.';
+    else if(desde<info.inicio||hasta>fin.max)mensaje='Elige fechas entre '+fechaFmt(info.inicio,true)+' y '+fechaFmt(fin.max,true)+'.';
+    else if(desde>hasta)mensaje='La fecha Hasta debe ser igual o posterior a Desde.';
+    error.textContent=mensaje;error.hidden=!mensaje;
+    for(const input of [inicio,fin]){
+      if(mensaje)input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+    }
+    if(mensaje)return;
+    periodo={desde,hasta};
+    inicio.value=desde;fin.value=hasta;
+    mostrarPeriodo();
+  }
+
   function cronograma(){
     const f=el('gantt-filtro').value;
     const r=datos.programa.filter(p=>!f||(f==='hitos'?p.hito:p.inicio<=fecha&&p.fin>=fecha));
-    const pos=d=>Math.max(0,Math.min(100,100*M.diasEntre(info.inicio,d)/diasPlan));
     el('plan-kpis').innerHTML=[
       kpi('Inicio programado',fechaFmt(info.inicio,true),'Plan maestro'),
       kpi('Estimación operativa',fechaFmt(info.finEstimado,true),'133 días calendario'),
@@ -200,14 +273,7 @@
       kpi('Calendario de control','149 jornadas','4 pausas programadas')
     ].join('');
     el('gantt-total').textContent=r.length+' de '+datos.programa.length+' paquetes e hitos · Abre un renglón para ver sus prelaciones.';
-    const eje=['30/11','Ene.','Feb.','Mar.','Abr.','01/05'].map(a=>'<span>'+a+'</span>').join('');
-    el('gantt').innerHTML='<div class="gantt-grid"><div class="gantt-tit">Paquete o hito</div><div class="gantt-eje">'+eje+'</div>'+
-      r.map(p=>'<div class="gantt-fila"><details><summary><b class="id">'+p.id+'</b> · '+esc(p.nombre)+'</summary>'+
-        '<small>'+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin)+' · '+esc(p.responsable)+'</small>'+
-        '<small><b>Prelaciones</b> '+esc(p.pre||'Inicio')+'<br><b>Liberación</b> '+esc(p.liberacion)+'</small>'+
-        '</details></div><div class="gantt-fila"><div class="gantt-track" style="width:100%" title="'+esc(p.nombre)+' · '+fechaFmt(p.inicio)+' – '+fechaFmt(p.fin)+'">'+
-        '<span class="gantt-barra '+(p.hito?'gantt-hito':'')+'" style="left:'+Math.min(98.8,pos(p.inicio))+'%;width:'+(pos(M.sumarDias(p.fin,1))-pos(p.inicio))+'%"></span>'+
-        '<span class="gantt-corte" style="left:'+pos(fecha)+'%" aria-hidden="true"></span></div></div>').join('')+'</div>';
+    dibujarGantt(el('gantt'),r,{desde:info.inicio,hasta:info.finControl},fecha);
     el('restricciones-lista').innerHTML=datos.restricciones.map(r=>'<tr><td><b class="id">'+r.id+'</b> · '+esc(r.nombre)+'</td><td>'+fechaFmt(r.fecha,true)+'</td><td>'+esc(r.responsable)+'</td><td>'+esc(r.cierre)+'</td></tr>').join('');
   }
   function buscarPartidas(q,cap){
@@ -304,6 +370,7 @@
       list.map(m=>'<tr><td><b class="id">'+m.id+'</b> · '+esc(porId.get(m.id).nombre)+'</td><td>'+qFmt(porId.get(m.id),m.qty)+'</td><td>'+esc(m.evidencia||'—')+'</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>').join('')+
       '</tbody></table></div>':'<p class="jornada-vacia">Todavía no hay mediciones añadidas para esta jornada.</p>';
     for(const boton of el('mediciones-draft').querySelectorAll('[data-quitar]'))boton.disabled=!puedeCargar;
+    curvaJornada();
   }
   function puedeAdjuntar(){
     return puedeCargar&&hoyValido()&&Array.isArray(edicion?.fotos)&&loteFotos!==edicion&&!guardarEnCurso;
@@ -348,6 +415,25 @@
       }
       throw Error('No se pudo preparar esta imagen.');
     }finally{URL.revokeObjectURL(url);}
+  }
+  function dibujarCurvasDiarioReporte(){
+    if(vista==='diario'&&datosCurvaJornada)C.dibujar(el('curva-jornada'),datosCurvaJornada,{arranque:el('curva-jornada-alcance').value==='arranque'});
+    if(vista==='reportes'&&datosCurvaInforme)C.dibujar(el('curva-informe'),datosCurvaInforme);
+  }
+  function miniIndicador(t,v,cls=''){
+    return '<div class="mini '+cls+'"><span>'+t+'</span><b>'+v+'</b></div>';
+  }
+  function curvaJornada(){
+    datosCurvaJornada=C.preparar(registros,fecha,edicion.mediciones);
+    const corte=datosCurvaJornada;
+    el('curva-jornada-fecha').textContent='Avance acumulado al '+fechaFmt(fecha,true);
+    el('curva-jornada-kpis').innerHTML=miniIndicador('Plan +20 al corte',C.porcentaje(corte.plan))+
+      miniIndicador('Real validado al corte',C.porcentaje(corte.validado))+
+      miniIndicador('Real si validas el parte',C.porcentaje(corte.conParte),'resalta')+
+      miniIndicador('Brecha si validas',C.brecha(corte.diferencia),deltaClass(corte.diferencia));
+    const nota=corte.validado===null?'La curva real comenzará con el primer parte validado.':'La curva real se actualiza al validar un parte.';
+    el('curva-jornada-nota').textContent=nota+(corte.noAcreditados?' Los hitos se acreditan cuando están completos.':'');
+    dibujarCurvasDiarioReporte();
   }
   function seguimientoCampo(){
     const dia=M.calendario.get(fecha), editable=puedeCargar&&hoyValido()&&!guardarEnCurso;
@@ -404,6 +490,7 @@
     const estado=M.estadoAl(registros,rango.fin);
     const previo=M.estadoAl(registros,rango.inicio,true);
     const plan=M.planFecha(rango.fin);
+    datosCurvaInforme=C.preparar(registros,rango.fin);
     const periodo=registros.filter(r=>rango.inicio<=r.fecha&&r.fecha<=rango.fin);
     const enPeriodo=periodo.filter(M.cuenta);
     const estadoDoc=enPeriodo.length?'Con partes validados':'Pendiente de validación';
@@ -444,12 +531,15 @@
       docK('DESVIACIÓN',estado.real==null?'—':pp(estado.real-plan))+'</div>'+
       '<p><b>'+estadoDoc+'</b> · '+enPeriodo.length+' de '+(M.diasEntre(rango.inicio,rango.fin)+1)+' jornadas con parte validado'+
       (enPeriodo.length?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
+      '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>'+
+      '<canvas id="curva-informe" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado al corte"></canvas></section>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
       '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th><th>Evidencia</th></tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
       (renglones?'<h2>Seguimiento de las tareas del día</h2><div class="scroll"><table class="tabla"><thead><tr><th>Actividad</th><th>Estado</th></tr></thead><tbody>'+renglones+'</tbody></table></div>':'')+
       (hitosReporte?'<h2>Hitos validados</h2><ul>'+hitosReporte+'</ul>':'')+
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
       '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
+    dibujarCurvasDiarioReporte();
     fotosReporte(rango.inicio,rango.fin,enPeriodo);
     el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th>Referencia</th><th></th></tr></thead><tbody>'+
       registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+'</td><td>'+esc(r.evidencia||'—')+
@@ -460,6 +550,7 @@
     if(vista==='resumen')resumen();
     if(vista==='plan-diario')mostrarPlan();
     if(vista==='cronograma')cronograma();
+    if(vista==='gantt-curva')mostrarPeriodo();
     if(vista==='partidas')partidasView();
     if(vista==='diario')diario();
     if(vista==='gestion')G.mostrar();
@@ -477,7 +568,16 @@
   }
 
   addEventListener('hashchange',activar);
-  addEventListener('resize',dibujar);
+  addEventListener('resize',()=>{dibujar();dibujarCurvasDiarioReporte();dibujarCurvaPeriodo();});
+  el('periodo-form').addEventListener('submit',e=>{
+    e.preventDefault();
+    aplicarPeriodo(el('periodo-desde').value,el('periodo-hasta').value);
+  });
+  el('periodo-completo').addEventListener('click',()=>{
+    const hasta=registros.filter(M.cuenta).reduce((fin,r)=>r.fecha>fin?r.fecha:fin,info.finControl);
+    aplicarPeriodo(info.inicio,hasta);
+  });
+  el('curva-jornada-alcance').addEventListener('change',dibujarCurvasDiarioReporte);
   addEventListener('focus',refrescarFechaEquipo);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescarFechaEquipo();});
   setInterval(refrescarFechaEquipo,30000);
