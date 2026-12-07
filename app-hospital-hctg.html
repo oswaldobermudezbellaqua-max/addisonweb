@@ -7,7 +7,7 @@
 <meta name="description" content="Centro de Control de planificación y avance de obra del Centro de Imagenología del Hospital HCTG de CVG.">
 <title>Centro de Control de Obra · HCTG | ADDISON</title>
 <link rel="icon" href="hospital-hctg-addison.png">
-<link rel="stylesheet" href="hospital-hctg.css?v=145">
+<link rel="stylesheet" href="hospital-hctg.css?v=146">
 <script>
 (() => {
   function leer(clave) {
@@ -153,7 +153,7 @@
     <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición. Si el metrado alcanza la cantidad contratada, la partida sigue abierta hasta que confirmes el cierre en un parte validado. Usa «Reabrir partida» si queda trabajo adicional.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
     <li class="panel"><h2>Confirma y compara el avance</h2><p>Revisa la estimación del parte abierto. Al guardarlo como Validado, su avance se incorpora a la línea roja. Usa el Gantt para ver cuándo está programado cada paquete y la Curva S para compararlo con el plan.</p><a class="enlace" href="#gantt-curva">Abrir Diagrama Gantt y Curva S</a> <a class="enlace" href="#resumen">Abrir Resumen</a></li>
     <li class="panel"><h2>Registra procura y gastos</h2><p>Carga los requerimientos, compras y gastos de la obra. Consulta las solicitudes pendientes mientras planificas la jornada.</p><a class="enlace" href="#gestion">Abrir Procura y gastos</a></li>
-    <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Imprimir o guardar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
+    <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Descargar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
    </ol>
   </section>
 
@@ -243,7 +243,7 @@
       <p class="nota">Marca un hito solo si puedes acreditar la condición indicada. Añade su referencia en el parte o en el registro fotográfico.</p><div id="parte-hitos"></div>
      </details>
     </details>
-<div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
+<div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><div class="acciones-reporte"><button id="parte-guardar" class="boton secundario" type="button">Guardar parte</button><button id="parte-generar" class="boton primario" type="button">Generar reporte</button></div></div>
    </article>
   </section>
 
@@ -279,11 +279,11 @@
   </section>
 
   <section id="reportes" class="vista" aria-label="Reportes" hidden>
-   <div class="titulo-vista"><h1>Reportes de avance</h1><p>Elige el tipo de reporte, revisa la vista previa y guarda el PDF con el formato ADDISON.</p></div>
+   <div class="titulo-vista"><h1>Reportes de avance</h1><p>Descarga el reporte diario en PDF ADDISON. El período del 30/11 al 06/12 se conserva como el único reporte semanal.</p></div>
    <article class="panel">
     <div class="panel-head"><div><h2>Vista de impresión</h2><p id="reporte-rango"></p></div><div class="acciones-reporte">
-     <label class="control">Tipo de reporte<select id="reporte-tipo"><option value="diario">Diario</option><option value="semanal">Semanal</option></select></label>
-     <button class="boton primario" id="reporte-imprimir" type="button">Imprimir o guardar PDF</button>
+     <label class="control">Tipo de reporte<select id="reporte-tipo"><option value="diario">Diario</option><option value="semanal">Arranque · 30/11 al 06/12</option></select></label>
+     <button class="boton secundario" id="reporte-imprimir" type="button">Imprimir</button><button class="boton primario" id="reporte-descargar" type="button">Descargar PDF</button>
     </div></div>
     <div id="reporte-vista" class="documento-marco"></div>
    </article>
@@ -315,9 +315,9 @@
   document.getElementById('estado-acceso').hidden=true;
   document.getElementById('hctg-contenido').hidden=false;
   document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
-  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-curva.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
+  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-curva.js','hospital-hctg-reporte.js','hospital-pdf-lib.min.js','hospital-hctg-pdf.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
     const script=document.createElement('script');
-    script.src=['hospital-hctg-modelo.js','hospital-hctg-app.js'].includes(archivo)?archivo+'?v=145':archivo;
+    script.src=['hospital-hctg-modelo.js','hospital-hctg-app.js','hospital-hctg-curva.js'].includes(archivo)?archivo+'?v=146':archivo;
     script.async=false;
     document.head.appendChild(script);
   }

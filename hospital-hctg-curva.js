@@ -38,8 +38,8 @@
     return Array.from({length:pasos+1},(_,i)=>M.sumarDias(desde,Math.round(i*dias/pasos)));
   }
 
-  function dibujar(canvas,corte,{arranque=false,rango=null}={}){
-    const ancho=canvas?.clientWidth, alto=canvas?.clientHeight;
+  function dibujar(canvas,corte,{arranque=false,rango=null,puntos=false,dimensiones=null}={}){
+    const ancho=dimensiones?.ancho??canvas?.clientWidth, alto=dimensiones?.alto??canvas?.clientHeight;
     if(!ancho||!alto)return;
     const dpr=Math.min(devicePixelRatio||1,2);
     canvas.width=Math.round(ancho*dpr);
@@ -58,12 +58,13 @@
       previstos.push({fecha:finVista,plan:1,estimado:1});
     }
     const recorte=rango&&(inicio!==M.info.inicio||finVista<finControl);
-    const maximo=Math.max(...previstos.map(d=>Math.max(d.plan,d.estimado)),reales.at(-1)?.[1]??0);
+    const reconstruidos=(corte.reconstruidos||[]).filter(([f])=>f>=inicio&&f<=finVista);
+    const maximo=Math.max(...previstos.map(d=>Math.max(d.plan,d.estimado)),reales.at(-1)?.[1]??0,reconstruidos.at(-1)?.[1]??0);
     let paso=.25,techo=1;
     if(arranque||recorte){
       const minimo=arranque?.04:.01;
       if(recorte&&maximo<=.01)paso=.0025;
-      else if(maximo<=.04)paso=.01;
+      else if(maximo<=(puntos?.06:.04))paso=.01;
       else if(maximo<=.25)paso=.05;
       techo=Math.min(1,Math.max(minimo,Math.ceil((maximo-1e-12)/paso)*paso));
     }
@@ -90,7 +91,7 @@
       if(M.diasEntre(finVista,fin)<15)cierres.pop();
       cierres.push(fin);
     }
-    const fechas=recorte?fechasEje(inicio,fin,anchoReducido?4:7):
+    const fechas=recorte?fechasEje(inicio,fin,anchoReducido&&!puntos?4:7):
       anchoReducido?cierres.filter((f,i)=>i===0||i===cierres.length-1||(i%2===0&&i<cierres.length-2)):cierres;
 
     ctx.fillStyle='#fff';
@@ -176,8 +177,19 @@
       punto(estimados.at(-1),azul);
       punto(planes.at(-1),verde);
     }
-    linea(reales,rojo);
-    if(reales.length)punto(reales.at(-1),rojo);
+    if(reconstruidos.length){
+      linea(reconstruidos,'#91621d',[5,4]);
+      for(const dato of reconstruidos)punto(dato,'#91621d');
+    }
+    if(puntos){
+      reales.forEach((dato,i)=>{
+        if(i&&M.diasEntre(reales[i-1][0],dato[0])===1)linea([reales[i-1],dato],rojo);
+        punto(dato,rojo);
+      });
+    }else{
+      linea(reales,rojo);
+      if(reales.length)punto(reales.at(-1),rojo);
+    }
   }
 
   window.HCTG_CURVA=Object.freeze({preparar,dibujar,porcentaje,brecha,fechasEje});

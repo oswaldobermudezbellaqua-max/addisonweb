@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const M=window.HCTG, P=window.HCTG_PLAN, G=window.HCTG_GESTION, C=window.HCTG_CURVA;
+  const M=window.HCTG, P=window.HCTG_PLAN, G=window.HCTG_GESTION, C=window.HCTG_CURVA, R=window.HCTG_REPORTES;
   const {puedeCargar}=window.HCTG_ACCESO;
   const {datos,info,porId}=M;
   const el=id=>document.getElementById(id);
@@ -17,6 +17,7 @@
   const deltaClass=n=>n==null?'':n<0?'negativo':n>0?'positivo':'';
   const titulos={resumen:'Resumen de obra','plan-diario':'Plan diario',cronograma:'Cronograma de ejecución','gantt-curva':'Diagrama Gantt y Curva S',guia:'Guía de uso',partidas:'Partidas de obra',diario:'Diario de obra',gestion:'Procura y gastos',reportes:'Reportes de avance'};
   let loteFotos=null,datosCurvaJornada=null,datosCurvaInforme=null,datosCurvaPeriodo=null;
+  let cargaFotosReporte=null,codigoReporte='',hayParteReporte=false,exportandoPdf=false;
   let periodo={desde:info.inicio,hasta:info.finControl};
   let hoyEquipo=M.hoy();
   let vista='resumen',fecha=M.hoy(),registros=[],listaLimite=35,imagen=0,edicion=null,sucio=false,guardarEnCurso=false,toastTimer;
@@ -559,7 +560,7 @@
   }
   function dibujarCurvasDiarioReporte(){
     if(vista==='diario'&&datosCurvaJornada)C.dibujar(el('curva-jornada'),datosCurvaJornada,{arranque:el('curva-jornada-alcance').value==='arranque'});
-    if(vista==='reportes'&&datosCurvaInforme)C.dibujar(el('curva-informe'),datosCurvaInforme);
+    if(vista==='reportes'&&datosCurvaInforme)C.dibujar(el('curva-informe'),datosCurvaInforme.corte,{rango:datosCurvaInforme.rango,puntos:true});
   }
   function miniIndicador(t,v,cls=''){
     return '<div class="mini '+cls+'"><span>'+t+'</span><b>'+v+'</b></div>';
@@ -602,42 +603,53 @@
     const guardado=vigente();
     el('diario-estado').innerHTML=etiquetaEstado(guardado)+(hoyValido()?'':' · Elige una fecha de obra hasta hoy.');
     el('parte-guardar').disabled=!puedeAdjuntar();
+    el('parte-generar').disabled=exportandoPdf||guardarEnCurso||
+      (!puedeAdjuntar()&&!(guardado&&M.cuenta(guardado)));
     contraste();
     mediciones();
     seguimientoCampo();
     fotosVista();
   }
-  function fotosReporte(inicio,fin,enPeriodo){
+  async function fotosReporte(inicio,fin,enPeriodo,semanal){
     const caja=el('reporte-fotos'), boton=el('reporte-imprimir');
     boton.disabled=enPeriodo.length>0;
-    if(!enPeriodo.length)return;
-    M.leerFotos(inicio,fin).then(filas=>{
-      if(!caja.isConnected)return;
+    if(!enPeriodo.length)return true;
+    try{
+      const filas=await M.leerFotos(inicio,fin);
+      if(!caja.isConnected)return false;
       const fechas=new Set(enPeriodo.map(p=>p.fecha));
       const fotos=filas.filter(x=>fechas.has(x.fecha)).flatMap(x=>x.fotos.map((f,i)=>({...f,fecha:x.fecha,numero:i+1})));
       if(fotos.length){
         caja.innerHTML='<h2>Registro fotográfico</h2><div class="fotos-informe">'+fotos.map(f=>
-          '<figure><img src="'+esc(f.imagen)+'" alt="Foto '+f.numero+' de obra"><figcaption><b>'+fechaFmt(f.fecha)+' · Foto '+f.numero+
+          '<figure><img src="'+esc(f.imagen)+'" alt="Foto '+f.numero+' de obra"><figcaption><b>'+(semanal?'Registro de la semana':fechaFmt(f.fecha))+' · Foto '+f.numero+
           (f.partida?' · Partida '+esc(f.partida):'')+'</b>'+(f.pie?'<br>'+esc(f.pie):'')+'</figcaption></figure>').join('')+'</div>';
         caja.hidden=false;
       }
       boton.disabled=false;
-    }).catch(error=>{if(caja.isConnected){caja.hidden=false;caja.textContent=error.message;aviso(error.message,true);}});
+      return true;
+    }catch(error){
+      if(caja.isConnected){caja.hidden=false;caja.textContent=error.message;aviso(error.message,true);}
+      return false;
+    }
   }
   function reporte(){
-    const tipo=el('reporte-tipo').value;
-    const semana=tipo==='semanal'?M.semana(fecha):null;
-    const rango={inicio:semana?.inicio??fecha,fin:fecha};
+    const tipo=el('reporte-tipo');
+    if(fecha<=R.fin)tipo.value='semanal';
+    const semanal=tipo.value==='semanal';
+    const rango=semanal?{inicio:R.inicio,fin:R.fin}:{inicio:fecha,fin:fecha};
     const estado=M.estadoAl(registros,rango.fin);
     const previo=M.estadoAl(registros,rango.inicio,true);
     const plan=M.planFecha(rango.fin);
-    datosCurvaInforme=C.preparar(registros,rango.fin);
+    datosCurvaInforme=R.curva(registros,rango);
+    const reconstruccion=semanal?R.reconstruir(registros):[];
     const periodo=registros.filter(r=>rango.inicio<=r.fecha&&r.fecha<=rango.fin);
     const enPeriodo=periodo.filter(M.cuenta);
-    const estadoDoc=enPeriodo.length?'Con partes validados':'Pendiente de validación';
-    const detalle=semana?'Semana del '+fechaFmt(semana.inicio)+' al '+fechaFmt(semana.fin,true)+' · Corte '+fechaFmt(fecha,true):fechaFmt(fecha,true);
-    const titulo=tipo==='semanal'?'REPORTE SEMANAL DE EJECUCIÓN':'REPORTE DIARIO DE OBRA';
-    const codigo='ADD-HCTG-'+(semana?'RS':'RD')+'-'+(semana?.fin??fecha).replaceAll('-','');
+    hayParteReporte=enPeriodo.length>0;
+    el('reporte-descargar').disabled=!hayParteReporte||exportandoPdf;
+    const estadoDoc=reconstruccion.length?'Cierre semanal validado':hayParteReporte?'Con partes validados':'Pendiente de validación';
+    const detalle=semanal?'Del '+fechaFmt(rango.inicio)+' al '+fechaFmt(rango.fin,true):fechaFmt(fecha,true);
+    const titulo=semanal?'REPORTE SEMANAL DE EJECUCIÓN':'REPORTE DIARIO DE OBRA';
+    const codigo=codigoReporte='ADD-HCTG-'+(semanal?'RS':'RD')+'-'+rango.fin.replaceAll('-','');
     el('reporte-rango').textContent=detalle+' · '+estadoDoc;
     const avances=new Map();
     for(const r of enPeriodo)for(const m of r.mediciones){
@@ -684,16 +696,27 @@
     const renglones=control?.tareas.map(t=>'<tr><td><b>'+esc(t.paquete.id)+'</b> · '+esc(t.paquete.nombre)+'</td><td>'+esc(estadosPlan[t.estado])+'</td></tr>').join('')||'';
     const hitosReporte=enPeriodo.flatMap(r=>(r.hitos||[]).map(id=>'<li>'+fechaFmt(r.fecha)+' · '+esc(id)+' · '+esc(M.paquetes.get(id).nombre)+'</li>')).join('');
     const docK=(et,v)=>'<div><span>'+et+'</span><b>'+v+'</b></div>';
+    const conReconstruccion=datosCurvaInforme.corte.reconstruidos.length>0;
+    const tablaCronologica=reconstruccion.length?
+      '<h2>Avance acumulado por jornada</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Plan +20</th><th>Avance del día</th><th>Acumulado</th><th>Actividad de referencia</th></tr></thead><tbody>'+
+        reconstruccion.map(p=>'<tr><td>'+fechaFmt(p.fecha)+'</td><td>'+C.porcentaje(p.plan)+'</td><td>'+C.porcentaje(p.dia)+
+          (p.estimado?'<br><small>Estimado</small>':'<br><small>Asignado por diferencia</small>')+'</td><td>'+C.porcentaje(p.real)+
+          (p.estimado?'<br><small>Estimado</small>':'<br><small>Cierre validado</small>')+'</td><td>'+esc(p.actividad)+'</td></tr>').join('')+
+        '</tbody></table></div><h2>Actividades e incidencias de la semana</h2><p>'+
+        [enPeriodo[0].nota,enPeriodo[0].incidencias].filter(Boolean).map(multi).join('<br><br>')+'</p>':
+      '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>';
     el('reporte-vista').innerHTML='<div class="documento"><header class="doc-marca"><img src="hospital-hctg-addison.png" alt="ADDISON">'+
       '<div>SUMINISTROS ADDISON, C.A.<br><small>Ingeniería · Procura · Construcción · RIF J-40254910-5</small></div><small>'+codigo+' · REV. 00</small></header>'+
       '<div class="doc-cab"><h1>'+titulo+'</h1><p>UNIDAD DE IMAGENOLOGÍA HCTG · FASE 1</p><p>'+detalle+' · Cliente CVG</p></div>'+
       '<div class="doc-kpis">'+docK('PLAN +20 AL CORTE',pct(plan))+docK('AVANCE REAL',estado.real==null?'Pendiente':pct(estado.real))+
       docK('DESVIACIÓN',estado.real==null?'—':pp(estado.real-plan))+'</div>'+
-      '<p><b>'+estadoDoc+'</b> · '+enPeriodo.length+' de '+(M.diasEntre(rango.inicio,rango.fin)+1)+' jornadas con parte validado'+
-      (enPeriodo.length?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
-      '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>'+
-      '<canvas id="curva-informe" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado al corte"></canvas></section>'+
-      '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
+      '<p><b>'+estadoDoc+'</b>'+
+      (hayParteReporte?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
+      '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span>'+
+      (conReconstruccion?'<span class="serie-reconstruida">Arranque reconstruido</span>':'')+'</div>'+
+      '<canvas id="curva-informe" role="img" aria-label="Curva S de avance por jornada al corte"></canvas>'+
+      (conReconstruccion?'<p class="nota">Los puntos de arranque se estimaron con los metrados del cierre semanal y las actividades visibles por fecha. El cierre del 06/12 usa el acumulado validado. Las partidas sin metrado diario verificable se acreditan al cierre.</p>':'')+
+      '</section>'+tablaCronologica+
       '<h2>Mediciones validadas y estado de ejecución</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida y estado</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
       (cambiosReporte?'<h2>Cierres y reaperturas del período</h2><ul>'+cambiosReporte+'</ul>':'')+
       (variaciones?'<h2>Metrado ejecutado sobre la cantidad contratada</h2><div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Excedente del período</th><th>Excedente acumulado</th></tr></thead><tbody>'+variaciones+'</tbody></table></div>':'')+
@@ -702,7 +725,7 @@
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
       '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
     dibujarCurvasDiarioReporte();
-    fotosReporte(rango.inicio,rango.fin,enPeriodo);
+    cargaFotosReporte=fotosReporte(rango.inicio,rango.fin,enPeriodo,semanal);
     el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th></th></tr></thead><tbody>'+
       registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+
         '</td><td><button class="boton secundario" type="button" data-abrir-parte="'+r.fecha+'">Abrir parte</button></td></tr>').join('')+
@@ -724,6 +747,7 @@
     if(f!==fecha&&sucio&&!confirm('Hay cambios sin guardar en esta jornada. ¿Cambiar de fecha?')){el('fecha').value=fecha;return false;}
     if(f!==fecha){
       fecha=f;el('fecha').value=f;abrirParte();opciones();
+      el('reporte-tipo').value=f<=R.fin?'semanal':'diario';
     }
     render();
     return true;
@@ -838,13 +862,17 @@
     if(e.target.checked)seleccion.add(id);else seleccion.delete(id);
     edicion.hitos=[...seleccion];sucio=true;
   });
-  el('parte-guardar').addEventListener('click',async()=>{
-    if(!puedeAdjuntar())return;
-    const i=el('medicion-cantidad'), seleccion=partidaActual();
-    const cantidadAñadida=edicion.mediciones.find(x=>x.id===seleccion?.id);
-    if(i.value!==''&&i.valueAsNumber!==cantidadAñadida?.qty){
-      aviso('Añade la medición escrita antes de guardar el parte.',true);return;
+  function medicionPendiente(){
+    const entrada=el('medicion-cantidad'), seleccion=partidaActual();
+    const añadida=edicion.mediciones.find(x=>x.id===seleccion?.id);
+    return entrada.value!==''&&entrada.valueAsNumber!==añadida?.qty;
+  }
+  async function guardarParte(){
+    if(!puedeAdjuntar())return false;
+    if(medicionPendiente()){
+      aviso('Añade la medición escrita antes de guardar el parte.',true);return false;
     }
+    const seleccion=partidaActual();
     const seleccionado=fecha;
     guardarEnCurso=true;diario();
     try{
@@ -853,9 +881,43 @@
       registros=await M.leer();
       if(fecha===seleccionado){abrirParte();opciones(seleccion?.id);cargarMedicion();}
       aviso(resultado.estado==='borrador'?'Borrador guardado.':'Parte guardado y avance actualizado.');
-    }catch(e){aviso(e.message,true);}
+      return true;
+    }catch(e){aviso(e.message,true);return false;}
     finally{guardarEnCurso=false;render();}
+  }
+  async function descargarReporte(){
+    if(exportandoPdf||!hayParteReporte)return;
+    const documento=el('reporte-vista').querySelector('.documento');
+    const codigo=codigoReporte, curva=datosCurvaInforme;
+    exportandoPdf=true;
+    el('reporte-descargar').disabled=true;
+    try{
+      if(!await cargaFotosReporte||!documento.isConnected)throw Error('Selecciona de nuevo el reporte para descargar sus fotos.');
+      await window.HCTG_PDF.descargar(documento,codigo,curva);
+      aviso('PDF ADDISON descargado.');
+    }catch(error){aviso(error.message,true);}
+    finally{
+      exportandoPdf=false;
+      el('reporte-descargar').disabled=!hayParteReporte;
+    }
+  }
+  el('parte-guardar').addEventListener('click',guardarParte);
+  el('parte-generar').addEventListener('click',async()=>{
+    if(medicionPendiente()){aviso('Añade la medición escrita antes de generar el reporte.',true);return;}
+    if(!M.cuenta({estado:el('parte-estado').value})){
+      aviso('Selecciona «Validado» o «Sin producción» para generar el PDF.',true);return;
+    }
+    const f=fecha;
+    if((sucio||!vigente())&&!await guardarParte())return;
+    if(fecha!==f||!vigente()||!M.cuenta(vigente()))return;
+    el('reporte-tipo').value=f<=R.fin?'semanal':'diario';
+    await new Promise(resolve=>{
+      addEventListener('hashchange',resolve,{once:true});
+      ir('reportes');
+    });
+    if(vista==='reportes')await descargarReporte();
   });
+  el('reporte-descargar').addEventListener('click',descargarReporte);
   el('reporte-tipo').addEventListener('change',reporte);
   el('reporte-imprimir').addEventListener('click',async()=>{
     const caja=el('reporte-fotos');
