@@ -7,7 +7,7 @@
 <meta name="description" content="Centro de Control de planificación y avance de obra del Centro de Imagenología del Hospital HCTG de CVG.">
 <title>Centro de Control de Obra · HCTG | ADDISON</title>
 <link rel="icon" href="hospital-hctg-addison.png">
-<link rel="stylesheet" href="hospital-hctg.css?v=146">
+<link rel="stylesheet" href="hospital-hctg.css?v=147">
 <script>
 (() => {
   function leer(clave) {
@@ -77,7 +77,7 @@
    <div class="rejilla">
     <article class="panel">
      <div class="panel-head"><div><h2>Curva S</h2><p>Avance acumulado de la obra</p></div><label class="check"><input id="ver-estimacion" type="checkbox"> Estimación operativa</label></div>
-     <div class="leyenda"><span class="marca-plan">Plan de control +20</span><span class="marca-real">Real validado</span></div>
+     <div class="leyenda leyenda-corte"><span class="serie-estimado" id="resumen-estimacion-operativa" hidden>Ejecución estimada</span><span class="serie-plan">Plan de control +20</span><span class="serie-real">Avance real</span><span class="serie-punto-estimado" id="resumen-punto-estimado" hidden>Punto estimado del arranque</span></div>
      <canvas id="curva" role="img" aria-label="Curva de avance acumulado planificado y validado"></canvas>
      <p id="curva-nota" class="nota"></p>
     </article>
@@ -131,7 +131,7 @@
    <article class="panel ancho">
     <div class="panel-head"><div><h2>Curva S de avance físico</h2><p>Los porcentajes se acumulan desde el inicio de la obra. La línea verde es la referencia para medir la brecha.</p></div></div>
     <div class="mini-kpis periodo-kpis" id="periodo-kpis"></div>
-    <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>
+    <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Avance real</span><span class="serie-punto-estimado" id="periodo-punto-estimado" hidden>Punto estimado del arranque</span></div>
     <canvas id="curva-periodo" role="img" aria-label="Curva S del lapso seleccionado" aria-describedby="periodo-activo periodo-kpis periodo-real-nota"></canvas>
     <p class="nota" id="periodo-real-nota"></p>
    </article>
@@ -218,9 +218,9 @@
     </div>
     <section class="registro-fotos curva-jornada" aria-labelledby="curva-jornada-titulo">
      <div class="panel-head"><div><h2 id="curva-jornada-titulo">Curva S del plan de ejecución</h2><p class="nota" id="curva-jornada-fecha"></p></div>
-      <label class="control">Vista<select id="curva-jornada-alcance"><option value="completo">Cronograma completo</option><option value="arranque">Primeros 30 días</option></select></label></div>
+      <label class="control">Vista<select id="curva-jornada-alcance"><option value="reciente">Últimos siete días</option><option value="completo">Cronograma completo</option><option value="arranque">Primeros 30 días</option></select></label></div>
      <div class="mini-kpis curva-jornada-kpis" id="curva-jornada-kpis" aria-live="polite"></div>
-     <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>
+     <div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Avance real</span><span class="serie-punto-estimado" id="diario-punto-estimado" hidden>Punto estimado del arranque</span></div>
      <canvas id="curva-jornada" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado"></canvas>
      <p class="nota" id="curva-jornada-nota"></p><p class="nota fuente-curva">Fuente · ADD-HCTG-CTR-01 Rev00, hoja Diaria</p>
     </section>
@@ -317,7 +317,7 @@
   document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
   for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-curva.js','hospital-hctg-reporte.js','hospital-pdf-lib.min.js','hospital-hctg-pdf.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
     const script=document.createElement('script');
-    script.src=['hospital-hctg-modelo.js','hospital-hctg-app.js','hospital-hctg-curva.js'].includes(archivo)?archivo+'?v=146':archivo;
+    script.src=['hospital-hctg-modelo.js','hospital-hctg-app.js','hospital-hctg-curva.js','hospital-hctg-reporte.js','hospital-hctg-pdf.js'].includes(archivo)?archivo+'?v=147':archivo;
     script.async=false;
     document.head.appendChild(script);
   }

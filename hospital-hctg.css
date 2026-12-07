@@ -99,7 +99,7 @@ body.imprime-gestion #gestion>:not(#gestion-documento){display:none!important}bo
 @media(max-width:850px){.periodo-deslizar{display:block}}
 @media(max-width:650px){.guia-fechas{grid-template-columns:1fr}.gantt-grid{min-width:560px}.gantt-renglon{grid-template-columns:152px minmax(380px,1fr)}#periodo-gantt-total{min-width:0}}
 @media(max-width:450px){.periodo-form .control{min-width:0;flex:1}.periodo-acciones{width:100%}.periodo-kpis .mini{padding:6px}.periodo-kpis .mini b{font-size:17px}}
-.leyenda-corte{flex-wrap:wrap;row-gap:6px}.leyenda-corte span::before{width:23px}.leyenda-corte .serie-estimado::before{border-top:3px dashed #0b5793}.leyenda-corte .serie-plan::before{border-color:#0e7376}.leyenda-corte .serie-real::before{border-color:#a62934}.leyenda-corte .serie-reconstruida::before{border-top:3px dashed #91621d}.fuente-curva{margin-top:5px}
+.leyenda-corte{flex-wrap:wrap;row-gap:6px}.leyenda-corte span::before{width:23px}.leyenda-corte .serie-estimado::before{border-top:3px dashed #0b5793}.leyenda-corte .serie-plan::before{border-color:#0e7376}.leyenda-corte .serie-real::before{border-color:#a62934}.leyenda-corte .serie-punto-estimado::before{width:9px;height:9px;border:2px solid #a62934;border-radius:50%}.fuente-curva{margin-top:5px}
 #curva-jornada,#curva-informe,#curva-periodo{display:block;width:100%;max-width:100%;height:290px;margin:5px 0}#curva-informe{height:174px}
 .curva-documento{break-inside:avoid}.detalles-jornada summary{cursor:pointer;color:var(--blue);font-weight:750}
 @media(max-width:630px){.curva-jornada-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#curva-jornada,#curva-periodo{height:233px}}

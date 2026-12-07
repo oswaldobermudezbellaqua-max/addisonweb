@@ -135,18 +135,20 @@
 
     async function grafica(seccion){
       const canvas=document.createElement('canvas');
-      window.HCTG_CURVA.dibujar(canvas,curva.corte,{rango:curva.rango,puntos:true,dimensiones:{ancho:1040,alto:390}});
+      window.HCTG_CURVA.dibujar(canvas,curva.corte,{rango:curva.rango,dimensiones:{ancho:1040,alto:390}});
       const imagen=await pdf.embedPng(canvas.toDataURL('image/png'));
       const h=contenido*390/1040;
       const leyenda=[...seccion.querySelectorAll('.leyenda span')];
-      const colores={'serie-estimado':'0b5793','serie-plan':'0e7376','serie-real':'a62934','serie-reconstruida':'91621d'};
+      const colores={'serie-estimado':'0b5793','serie-plan':'0e7376','serie-real':'a62934','serie-punto-estimado':'a62934'};
       cabe(h+64);
       subtitulo(seccion.querySelector('h2').textContent);
       let x=margen;
       for(const span of leyenda){
         const muestra=color(colores[span.className]);
         const texto=limpio(span.textContent);
-        caja(x,y+5,12,2,muestra);
+        if(span.classList.contains('serie-punto-estimado'))
+          pagina.drawCircle({x:x+6,y:alto-y-6,size:3.2,borderColor:muestra,borderWidth:1.2,color:blanco});
+        else caja(x,y+5,12,2,muestra);
         escribir(texto,x+16,y,{size:8,fill:suave});
         x+=normal.widthOfTextAtSize(texto,8)+27;
       }

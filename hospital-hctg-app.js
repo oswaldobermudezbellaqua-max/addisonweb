@@ -25,7 +25,6 @@
   const vigente=()=>registros.find(r=>r.fecha===fecha);
   const hoyValido=()=>fecha>=info.inicio&&fecha<=M.hoy();
   const partidaActual=()=>porId.get(el('medicion-partida').value);
-  const diasPlan=M.diasEntre(info.inicio,info.finControl)+1;
   const clavePrecios='addison-hctg-precios-ajuste03';
   const aCentavos=usd=>Math.round((usd+Number.EPSILON*Math.abs(usd))*100);
   const monto=centavos=>'USD '+new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(centavos/100);
@@ -178,37 +177,11 @@
   }
   function dibujar(){
     if(vista!=='resumen')return;
-    const canvas=el('curva'), ancho=canvas.clientWidth, alto=canvas.clientHeight;
-    if(!ancho||!alto)return;
-    const dpr=Math.min(window.devicePixelRatio||1,2);
-    canvas.width=ancho*dpr;canvas.height=alto*dpr;
-    const ctx=canvas.getContext('2d');
-    ctx.scale(dpr,dpr);
-    const pad={i:45,d:12,t:12,b:28};
-    const x=d=>pad.i+(ancho-pad.i-pad.d)*Math.max(0,Math.min(1,M.diasEntre(M.sumarDias(info.inicio,-1),d)/diasPlan));
-    const y=v=>pad.t+(1-v)*(alto-pad.t-pad.b);
-    ctx.strokeStyle='#e2e9ef';ctx.fillStyle='#536d81';ctx.font='12px "Segoe UI", Arial';
-    ctx.textAlign='right';ctx.textBaseline='middle';ctx.lineWidth=1;
-    for(const v of [0,.25,.5,.75,1]){
-      ctx.beginPath();ctx.moveTo(pad.i,y(v));ctx.lineTo(ancho-pad.d,y(v));ctx.stroke();ctx.fillText(Math.round(v*100)+' %',pad.i-7,y(v));
-    }
-    ctx.textAlign='center';
-    for(const f of ['2026-11-30','2027-01-01','2027-02-01','2027-03-01','2027-04-01','2027-05-01']){
-      ctx.fillText(fechaFmt(f),Math.max(pad.i,Math.min(ancho-20,x(f))),alto-10);
-    }
-    function trazo(puntos,color,dash=[]){
-      if(!puntos.length)return;
-      ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2.5;ctx.setLineDash(dash);ctx.beginPath();
-      puntos.forEach(([f,v],i)=>i?ctx.lineTo(x(f),y(v)):ctx.moveTo(x(f),y(v)));ctx.stroke();ctx.setLineDash([]);
-      if(puntos.length<=153){const [f,v]=puntos.at(-1);ctx.beginPath();ctx.arc(x(f),y(v),4,0,Math.PI*2);ctx.fill();}
-    }
-    const inicial=[M.sumarDias(info.inicio,-1),0];
-    if(el('ver-estimacion').checked)trazo([inicial,...datos.dias.map(d=>[d.fecha,d.estimado])],'#9a7036',[6,4]);
-    trazo([inicial,...datos.dias.map(d=>[d.fecha,d.plan])],'#1a5890');
-    const real=registros.filter(r=>M.cuenta(r)&&r.fecha<=fecha).map(r=>[r.fecha,M.estadoAl(registros,r.fecha).real]);
-    trazo(real,'#087d73');
-    ctx.strokeStyle='#ad4c40';ctx.lineWidth=1;ctx.setLineDash([3,3]);
-    ctx.beginPath();ctx.moveTo(x(fecha),pad.t);ctx.lineTo(x(fecha),alto-pad.b);ctx.stroke();ctx.setLineDash([]);
+    const corte=R.preparar(registros,fecha);
+    const mostrarEstimado=el('ver-estimacion').checked;
+    el('resumen-estimacion-operativa').hidden=!mostrarEstimado;
+    el('resumen-punto-estimado').hidden=!corte.reconstruidos.length;
+    C.dibujar(el('curva'),corte,{mostrarEstimado});
   }
   function dibujarGantt(contenedor,paquetes,{desde,hasta},corte=null){
     if(!paquetes.length){
@@ -244,16 +217,18 @@
     const hoy=M.hoy(),limite=hoy>info.finControl?hoy:info.finControl;
     for(const id of ['periodo-desde','periodo-hasta'])el(id).max=limite;
     el('periodo-activo').textContent=fechaFmt(desde,true)+' al '+fechaFmt(hasta,true)+' · '+(desde===hasta?'1 día calendario':(M.diasEntre(desde,hasta)+1)+' días calendario');
-    const corte=datosCurvaPeriodo=C.preparar(registros,hasta);
+    const corte=datosCurvaPeriodo=R.preparar(registros,hasta);
     const ultimo=corte.real.at(-1)?.[0];
     const partes=corte.real.filter(([f])=>f>=desde).length;
+    const estimados=corte.reconstruidos.some(([f])=>f>=desde);
+    el('periodo-punto-estimado').hidden=!estimados;
     const diferencia=corte.validado===null?null:corte.validado-corte.plan;
     el('periodo-kpis').innerHTML=miniIndicador('Plan +20 al cierre',C.porcentaje(corte.plan))+
       miniIndicador('Real acumulado al cierre',C.porcentaje(corte.validado))+
       miniIndicador('Brecha al cierre',C.brecha(diferencia),deltaClass(diferencia));
     el('periodo-real-nota').textContent=partes
       ? (partes===1?'Un parte confirmado en el lapso.':'Partes confirmados en el lapso: '+partes+'.')+' Último real al '+fechaFmt(ultimo,true)+'.'
-      : 'Sin partes confirmados en el lapso.'+(ultimo?' El real acumulado corresponde al '+fechaFmt(ultimo,true)+'.':' La serie real comienza con el primer parte validado.');
+      : 'Sin partes confirmados en el lapso.'+(ultimo?' El real acumulado corresponde al '+fechaFmt(ultimo,true)+'.':estimados?' Se muestran los puntos estimados del arranque.':' La serie real comienza con el primer parte validado.');
     dibujarCurvaPeriodo();
     const paquetes=datos.programa.filter(p=>p.inicio<=hasta&&p.fin>=desde);
     el('periodo-gantt-nota').textContent=paquetes.length
@@ -559,21 +534,28 @@
     }finally{URL.revokeObjectURL(url);}
   }
   function dibujarCurvasDiarioReporte(){
-    if(vista==='diario'&&datosCurvaJornada)C.dibujar(el('curva-jornada'),datosCurvaJornada,{arranque:el('curva-jornada-alcance').value==='arranque'});
-    if(vista==='reportes'&&datosCurvaInforme)C.dibujar(el('curva-informe'),datosCurvaInforme.corte,{rango:datosCurvaInforme.rango,puntos:true});
+    if(vista==='diario'&&datosCurvaJornada){
+      const alcance=el('curva-jornada-alcance').value;
+      const rango=alcance==='reciente'?R.ultimosDias(fecha):null;
+      el('diario-punto-estimado').hidden=!datosCurvaJornada.reconstruidos.some(([f])=>!rango||f>=rango.desde);
+      C.dibujar(el('curva-jornada'),datosCurvaJornada,{arranque:alcance==='arranque',rango});
+    }
+    if(vista==='reportes'&&datosCurvaInforme)C.dibujar(el('curva-informe'),datosCurvaInforme.corte,{rango:datosCurvaInforme.rango});
   }
   function miniIndicador(t,v,cls=''){
     return '<div class="mini '+cls+'"><span>'+t+'</span><b>'+v+'</b></div>';
   }
   function curvaJornada(){
-    datosCurvaJornada=C.preparar(registros,fecha,edicion.mediciones);
+    datosCurvaJornada=R.preparar(registros,fecha,edicion.mediciones);
     const corte=datosCurvaJornada;
     el('curva-jornada-fecha').textContent='Avance acumulado al '+fechaFmt(fecha,true);
     el('curva-jornada-kpis').innerHTML=miniIndicador('Plan +20 al corte',C.porcentaje(corte.plan))+
       miniIndicador('Real validado al corte',C.porcentaje(corte.validado))+
       miniIndicador('Real si validas el parte',C.porcentaje(corte.conParte),'resalta')+
       miniIndicador('Brecha si validas',C.brecha(corte.diferencia),deltaClass(corte.diferencia));
-    const nota=corte.validado===null?'La curva real comenzará con el primer parte validado.':'La curva real se actualiza al validar un parte.';
+    const nota=corte.validado===null&&!corte.reconstruidos.length?'La curva real comenzará con el primer parte validado.':
+      'Cada punto sólido corresponde a un parte validado.'+
+      (corte.reconstruidos.length?' Los círculos huecos corresponden a la estimación de arranque.':'');
     el('curva-jornada-nota').textContent=nota+(corte.noAcreditados?' Los hitos se acreditan cuando están completos.':'');
     dibujarCurvasDiarioReporte();
   }
@@ -696,7 +678,7 @@
     const renglones=control?.tareas.map(t=>'<tr><td><b>'+esc(t.paquete.id)+'</b> · '+esc(t.paquete.nombre)+'</td><td>'+esc(estadosPlan[t.estado])+'</td></tr>').join('')||'';
     const hitosReporte=enPeriodo.flatMap(r=>(r.hitos||[]).map(id=>'<li>'+fechaFmt(r.fecha)+' · '+esc(id)+' · '+esc(M.paquetes.get(id).nombre)+'</li>')).join('');
     const docK=(et,v)=>'<div><span>'+et+'</span><b>'+v+'</b></div>';
-    const conReconstruccion=datosCurvaInforme.corte.reconstruidos.length>0;
+    const conReconstruccion=datosCurvaInforme.corte.reconstruidos.some(([f])=>f>=datosCurvaInforme.rango.desde);
     const tablaCronologica=reconstruccion.length?
       '<h2>Avance acumulado por jornada</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Plan +20</th><th>Avance del día</th><th>Acumulado</th><th>Actividad de referencia</th></tr></thead><tbody>'+
         reconstruccion.map(p=>'<tr><td>'+fechaFmt(p.fecha)+'</td><td>'+C.porcentaje(p.plan)+'</td><td>'+C.porcentaje(p.dia)+
@@ -712,10 +694,10 @@
       docK('DESVIACIÓN',estado.real==null?'—':pp(estado.real-plan))+'</div>'+
       '<p><b>'+estadoDoc+'</b>'+
       (hayParteReporte?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
-      '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span>'+
-      (conReconstruccion?'<span class="serie-reconstruida">Arranque reconstruido</span>':'')+'</div>'+
+      '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Avance real</span>'+
+      (conReconstruccion?'<span class="serie-punto-estimado">Punto estimado del arranque</span>':'')+'</div>'+
       '<canvas id="curva-informe" role="img" aria-label="Curva S de avance por jornada al corte"></canvas>'+
-      (conReconstruccion?'<p class="nota">Los puntos de arranque se estimaron con los metrados del cierre semanal y las actividades visibles por fecha. El cierre del 06/12 usa el acumulado validado. Las partidas sin metrado diario verificable se acreditan al cierre.</p>':'')+
+      (conReconstruccion?'<p class="nota">Los círculos huecos muestran el avance estimado con las actividades documentadas y el metrado del cierre semanal. El punto sólido del 06/12 corresponde al cierre validado.</p>':'')+
       '</section>'+tablaCronologica+
       '<h2>Mediciones validadas y estado de ejecución</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida y estado</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
       (cambiosReporte?'<h2>Cierres y reaperturas del período</h2><ul>'+cambiosReporte+'</ul>':'')+

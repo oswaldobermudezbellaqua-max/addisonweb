@@ -41,12 +41,21 @@
       return punto;
     });
   }
-  function curva(registros,rango){
-    const corte=C.preparar(registros,rango.fin);
-    const desde=rango.inicio===inicio?inicio:[M.info.inicio,M.sumarDias(rango.fin,-6)].sort().at(-1);
-    const serie=reconstruir(registros).filter(p=>p.fecha>=desde&&p.fecha<=rango.fin);
-    corte.reconstruidos=serie.length>1&&serie.some(p=>p.estimado)?serie.map(p=>[p.fecha,p.real]):[];
-    return {corte,rango:{desde,hasta:rango.fin}};
+  function preparar(registros,fecha,mediciones=null){
+    const corte=C.preparar(registros,fecha,mediciones);
+    corte.reconstruidos=reconstruir(registros)
+      .filter(p=>p.estimado&&p.fecha<=fecha)
+      .map(p=>[p.fecha,p.real]);
+    return corte;
   }
-  window.HCTG_REPORTES=Object.freeze({inicio,fin,reconstruir,curva});
+  function ultimosDias(fecha){
+    const desde=M.sumarDias(fecha,-6);
+    return {desde:desde<M.info.inicio?M.info.inicio:desde,hasta:fecha};
+  }
+  function curva(registros,rango){
+    const corte=preparar(registros,rango.fin);
+    const ventana=rango.inicio===inicio?{desde:inicio,hasta:rango.fin}:ultimosDias(rango.fin);
+    return {corte,rango:ventana};
+  }
+  window.HCTG_REPORTES=Object.freeze({inicio,fin,reconstruir,preparar,ultimosDias,curva});
 })();
