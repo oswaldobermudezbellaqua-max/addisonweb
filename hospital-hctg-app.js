@@ -10,7 +10,7 @@
   const pct=n=>n==null?'—':fmt(n*100,2)+' %';
   const pp=n=>n==null?'—':(n>0?'+':'')+fmt(n*100,2)+' pp';
   const fechaFmt=(f,larga=false)=>new Intl.DateTimeFormat('es-VE',larga?{dateStyle:'medium',timeZone:'UTC'}:{day:'2-digit',month:'2-digit',timeZone:'UTC'}).format(new Date(f+'T12:00:00Z'));
-  const qFmt=(p,q)=>fmt(q)+' '+esc(p.unidad);
+  const qFmt=(p,q,decimales=3)=>fmt(q,decimales)+' '+esc(p.unidad);
   const key=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
   const textoEstado=r=>M.estados[r?.estado||'pendiente'];
   const etiquetaEstado=r=>'<span class="estado '+(r?.estado||'pendiente')+'">'+textoEstado(r)+'</span>';
@@ -25,6 +25,14 @@
   const hoyValido=()=>fecha>=info.inicio&&fecha<=M.hoy();
   const partidaActual=()=>porId.get(el('medicion-partida').value);
   const diasPlan=M.diasEntre(info.inicio,info.finControl)+1;
+  const clavePrecios='addison-hctg-precios-ajuste03';
+  const aCentavos=usd=>Math.round((usd+Number.EPSILON*Math.abs(usd))*100);
+  const monto=centavos=>'USD '+new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(centavos/100);
+  let precios=null;
+  try{
+    const guardados=localStorage.getItem(clavePrecios);
+    if(guardados)precios=normalizarPrecios(JSON.parse(guardados));
+  }catch{}
   const capOptions=datos.capitulos.map(c=>'<option value="'+c.id+'">'+c.id+' · '+esc(c.nombre)+'</option>').join('');
   for(const id of ['buscar-cap','medicion-cap'])el(id).insertAdjacentHTML('beforeend',capOptions);
   el('fecha').value=fecha;
@@ -280,6 +288,46 @@
     const filtro=key(q.trim());
     return datos.partidas.filter(p=>(!cap||p.cap===cap)&&(!filtro||key(p.id+' '+p.codigo+' '+p.nombre+' '+p.paquete).includes(filtro)));
   }
+  function normalizarPrecios(doc){
+    if(doc?.proyecto!=='HCTG-F1-AJUSTE03'||doc.moneda!=='USD'||!Array.isArray(doc.partidas)||doc.partidas.length!==datos.partidas.length)
+      throw Error('Selecciona el archivo de precios del Ajuste 03 del Hospital.');
+    const unitarios=new Map();
+    let subtotal=0;
+    for(const fila of doc.partidas){
+      const p=porId.get(fila?.id);
+      if(!p||p.qty!==fila.base||unitarios.has(p.id)||!Number.isFinite(fila.pu)||fila.pu<0||
+        !Number.isSafeInteger(fila.importeCentavos)||fila.importeCentavos<0||
+        Math.abs(aCentavos(p.qty*fila.pu)-fila.importeCentavos)>1)
+        throw Error('Los precios no coinciden con las cantidades del Ajuste 03.');
+      unitarios.set(p.id,fila.pu);
+      subtotal+=fila.importeCentavos;
+    }
+    if(!subtotal||!Number.isSafeInteger(subtotal))throw Error('El subtotal del Ajuste 03 no es válido.');
+    return {unitarios,prevision:Math.round(subtotal/10)};
+  }
+
+  function variacionAl(estado){
+    const excedidas=datos.partidas.flatMap(p=>{
+      const {total,excedente}=M.variacion(p,estado.cantidades.get(p.id)||0);
+      return excedente>0?[{p,total,excedente}]:[];
+    });
+    const total=precios?excedidas.reduce((sum,{p,excedente})=>sum+aCentavos(excedente*precios.unitarios.get(p.id)),0):null;
+    const saldo=precios?precios.prevision-total:null;
+    el('variacion-totales').innerHTML=miniIndicador('Previsión 13.01 · 10 %',precios?monto(precios.prevision):'Pendiente de precios')+
+      miniIndicador('Variación acumulada',precios?monto(total):'Pendiente de precios')+
+      miniIndicador('Saldo de la previsión',precios?monto(saldo):'Pendiente de precios',deltaClass(saldo));
+    el('variacion-precios').textContent=precios
+      ? 'Excedente acumulado × precio unitario del Ajuste 03, sin IVA. Los precios se guardan en este navegador.'
+      : 'Los excedentes se calculan en su unidad original. Importa los precios del Ajuste 03 para ver los importes.';
+    el('variacion-lista').innerHTML=excedidas.length?
+      '<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Cantidad base</th><th>Ejecutado acumulado</th><th>Excedente</th>'+
+      (precios?'<th>Importe sin IVA</th>':'')+'</tr></thead><tbody>'+
+      excedidas.map(({p,total,excedente})=>'<tr><td><b>'+p.id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,p.qty)+'</td>'+
+        '<td class="numero">'+qFmt(p,total,9)+'</td><td class="numero">'+qFmt(p,excedente,9)+'</td>'+
+        (precios?'<td class="numero">'+monto(aCentavos(excedente*precios.unitarios.get(p.id)))+'</td>':'')+'</tr>').join('')+
+      '</tbody></table></div>':'<p class="jornada-vacia">Sin excedentes validados a la fecha de corte.</p>';
+  }
+
   function partidasView(){
     const list=buscarPartidas(el('buscar').value,el('buscar-cap').value);
     const estado=M.estadoAl(registros,fecha);
@@ -291,6 +339,7 @@
         '<td class="numero">'+qFmt(p,p.qty)+'</td><td class="numero">'+qFmt(p,M.planCantidad(p,fecha))+'</td><td class="numero">'+(estado.partes?qFmt(p,q):'—')+'</td>'+
         '<td><button type="button" class="boton secundario" data-partida="'+p.id+'">Medir</button></td></tr>';
     }).join('')||'<tr><td colspan="6">No hay partidas que coincidan.</td></tr>';
+    variacionAl(estado);
   }
   function vacia(){
     return {fecha,estado:'borrador',nota:'',incidencias:'',evidencia:'',mediciones:[],actualizado:''};
@@ -339,16 +388,19 @@
       return;
     }
     const prev=M.estadoAl(registros,fecha,true).cantidades.get(p.id)||0;
-    const futuro=M.estadoAl(registros,'9999-12-31').cantidades.get(p.id)||0;
-    const actual=vigente(), acreditado=actual&&M.cuenta(actual)?actual.mediciones.find(m=>m.id===p.id)?.qty||0:0;
-    const tope=Math.max(0,Number((p.qty-(futuro-acreditado)).toFixed(9)));
     const entrada=el('medicion-cantidad');
-    entrada.max=tope;
+    entrada.removeAttribute('max');
+    if(p.metodo==='Hito'){
+      const total=M.estadoAl(registros,'9999-12-31').cantidades.get(p.id)||0;
+      const actual=vigente(), acreditado=actual&&M.cuenta(actual)?actual.mediciones.find(m=>m.id===p.id)?.qty||0:0;
+      entrada.max=Math.max(0,Number((p.qty-(total-acreditado)).toFixed(9)));
+    }
     const q=entrada.valueAsNumber;
     const preparado=edicion.mediciones.find(m=>m.id===p.id)?.qty||0;
     const sugerido=entrada.value===''?preparado:q;
-    const valido=Number.isFinite(sugerido)&&sugerido>=0&&sugerido<=tope+1e-8;
-    const previsto=M.planCantidad(p,fecha), nuevo=valido?prev+sugerido:null;
+    const valido=Number.isFinite(sugerido)&&sugerido>=0&&(entrada.max===''||sugerido<=Number(entrada.max)+1e-8);
+    const previsto=M.planCantidad(p,fecha);
+    const cambio=valido?M.variacion(p,prev,sugerido):null;
     el('medicion-detalle').textContent=p.id+' · '+p.codigo+' · '+p.paquete+' · '+(p.metodo==='Hito'?'Medición por aceptación':'Medición por cantidad');
     el('medicion-unidad').textContent='('+p.unidad+')';
     el('contraste-titulo').textContent=p.id+' · '+p.nombre;
@@ -356,15 +408,27 @@
     el('contraste-lectura').innerHTML='<div class="mini-kpis">'+
       mini('Cantidad base',qFmt(p,p.qty))+mini('Plan al corte',qFmt(p,previsto))+
       mini('Acumulado validado anterior',qFmt(p,prev))+mini('Ejecutado en la jornada',valido?qFmt(p,sugerido):'—')+
-      mini('Nuevo acumulado',valido?qFmt(p,nuevo):'—','resalta')+mini('Avance de la partida',valido?pct(nuevo/p.qty):'—')+'</div>';
-    el('contraste-jornada').innerHTML=valido?
-      '<p class="nota"><b class="'+deltaClass(nuevo-previsto)+'">'+(nuevo>=previsto?'+':'')+qFmt(p,nuevo-previsto)+'</b> frente al plan de la partida. Proyección del parte hasta su validación.</p>':
-      '<p class="nota negativo">La cantidad disponible para esta jornada es '+qFmt(p,tope)+'.</p>';
+      mini('Nuevo acumulado',cambio?qFmt(p,cambio.total,9):'—','resalta')+
+      mini('Avance sobre la base',cambio?pct(Math.min(1,cambio.total/p.qty)):'—')+'</div>';
+    if(!cambio){
+      el('contraste-jornada').textContent='Ingresa un metrado válido'+(entrada.max!==''?' dentro del saldo del hito.':'.');
+      return;
+    }
+    const frentePlan=Math.min(p.qty,cambio.total)-previsto;
+    el('contraste-jornada').innerHTML=
+      '<p class="nota"><b class="'+deltaClass(frentePlan)+'">'+(frentePlan>=0?'+':'')+qFmt(p,frentePlan)+'</b> frente al plan de la partida.</p>'+
+      (cambio.incremento>0?'<p class="nota"><b>Variación 13.01 de la jornada · '+qFmt(p,cambio.incremento,9)+'</b>. Se acumula al validar el parte.</p>':'');
   }
   function mediciones(){
     const list=edicion.mediciones;
+    const anteriores=M.estadoAl(registros,fecha,true).cantidades;
     el('mediciones-draft').innerHTML=list.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Cantidad de la jornada</th><th></th></tr></thead><tbody>'+
-      list.map(m=>'<tr><td><b class="id">'+m.id+'</b> · '+esc(porId.get(m.id).nombre)+'</td><td>'+qFmt(porId.get(m.id),m.qty)+'</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>').join('')+
+      list.map(m=>{
+        const p=porId.get(m.id),{incremento}=M.variacion(p,anteriores.get(m.id)||0,m.qty);
+        return '<tr><td><b class="id">'+m.id+'</b> · '+esc(p.nombre)+'</td><td>'+qFmt(p,m.qty,9)+
+          (incremento>0?'<br><small>Variación 13.01 · '+qFmt(p,incremento,9)+'</small>':'')+
+          '</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>';
+      }).join('')+
       '</tbody></table></div>':'<p class="jornada-vacia">Todavía no hay mediciones añadidas para esta jornada.</p>';
     for(const boton of el('mediciones-draft').querySelectorAll('[data-quitar]'))boton.disabled=!puedeCargar;
     curvaJornada();
@@ -510,6 +574,12 @@
           '<td class="numero">'+qFmt(p,acumulado)+'</td><td class="numero">'+qFmt(p,programado)+'</td>'+
           (conReferencias?'<td>'+esc([...a.evidencias].join(' · ')||'—')+'</td>':'')+'</tr>';
     }).join('');
+    const variaciones=[...avances].map(([id,a])=>{
+      const p=porId.get(id);
+      const {incremento,excedente}=M.variacion(p,previo.cantidades.get(id)||0,a.qty);
+      return incremento>0?'<tr><td><b>'+id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,incremento,9)+
+        '</td><td class="numero">'+qFmt(p,excedente,9)+'</td></tr>':'';
+    }).join('');
     const dias=[];
     for(let f=rango.inicio;f<=rango.fin;f=M.sumarDias(f,1)){
       const r=periodo.find(x=>x.fecha===f), p=M.calendario.get(f);
@@ -534,6 +604,7 @@
       '<canvas id="curva-informe" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado al corte"></canvas></section>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
       '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      (variaciones?'<h2>13.01 · Variación por aumento de cantidades</h2><div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Excedente del período</th><th>Excedente acumulado</th></tr></thead><tbody>'+variaciones+'</tbody></table></div>':'')+
       (renglones?'<h2>Seguimiento de las tareas del día</h2><div class="scroll"><table class="tabla"><thead><tr><th>Actividad</th><th>Estado</th></tr></thead><tbody>'+renglones+'</tbody></table></div>':'')+
       (hitosReporte?'<h2>Hitos validados</h2><ul>'+hitosReporte+'</ul>':'')+
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
@@ -598,6 +669,19 @@
   el('buscar').addEventListener('input',filtrar);
   el('buscar-cap').addEventListener('change',filtrar);
   el('partidas-mas').addEventListener('click',()=>{listaLimite+=35;partidasView();});
+  el('variacion-cargar').addEventListener('click',()=>el('variacion-archivo').click());
+  el('variacion-archivo').addEventListener('change',async e=>{
+    const archivo=e.target.files[0];e.target.value='';
+    if(!archivo)return;
+    try{
+      const doc=JSON.parse(await archivo.text());
+      const verificados=normalizarPrecios(doc);
+      localStorage.setItem(clavePrecios,JSON.stringify(doc));
+      precios=verificados;
+      variacionAl(M.estadoAl(registros,fecha));
+      aviso('Precios unitarios importados en este navegador.');
+    }catch(error){aviso(error.message,true);}
+  });
   el('partidas-lista').addEventListener('click',e=>{
     const id=e.target.closest('[data-partida]')?.dataset.partida;
     if(!id)return;
@@ -613,7 +697,10 @@
     e.preventDefault();
     if(!puedeCargar)return;
     const p=partidaActual(), input=el('medicion-cantidad'), q=input.valueAsNumber;
-    if(!p||!hoyValido()||!Number.isFinite(q)||q<=0||q>Number(input.max)+1e-8){aviso('Ingresa una cantidad positiva que quede dentro del saldo de la partida.',true);return;}
+    if(!p||!hoyValido()||!Number.isFinite(q)||q<=0||q>Number.MAX_SAFE_INTEGER||Number(q.toFixed(9))===0){
+      aviso('Ingresa una cantidad positiva para la partida.',true);return;
+    }
+    if(input.max!==''&&q>Number(input.max)+1e-8){aviso('La cantidad supera el saldo del hito.',true);return;}
     const previa=edicion.mediciones.find(m=>m.id===p.id);
     const entrada={id:p.id,qty:q,evidencia:previa?.evidencia??''};
     edicion.mediciones=edicion.mediciones.filter(m=>m.id!==p.id).concat(entrada).sort((a,b)=>a.id.localeCompare(b.id));

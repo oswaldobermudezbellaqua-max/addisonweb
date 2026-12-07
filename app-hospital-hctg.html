@@ -150,7 +150,7 @@
    </div>
    <ol class="guia-pasos">
     <li class="panel"><h2>Planifica la jornada</h2><p>En Plan diario, verifica qué tareas están previstas, cuáles se reportaron y cuáles están disponibles por prelaciones. En Cronograma, abre un paquete para ver sus dependencias y condiciones de liberación.</p><a class="enlace" href="#plan-diario">Abrir Plan diario</a> <a class="enlace" href="#cronograma">Abrir Cronograma</a></li>
-    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
+    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición. Si el metrado supera la base, el excedente aparece en el renglón 13.01.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
     <li class="panel"><h2>Confirma y compara el avance</h2><p>Revisa la estimación del parte abierto. Al guardarlo como Validado, su avance se incorpora a la línea roja. Usa el Gantt para ver cuándo está programado cada paquete y la Curva S para compararlo con el plan.</p><a class="enlace" href="#gantt-curva">Abrir Diagrama Gantt y Curva S</a> <a class="enlace" href="#resumen">Abrir Resumen</a></li>
     <li class="panel"><h2>Registra procura y gastos</h2><p>Carga los requerimientos, compras y gastos de la obra. Consulta las solicitudes pendientes mientras planificas la jornada.</p><a class="enlace" href="#gestion">Abrir Procura y gastos</a></li>
     <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Imprimir o guardar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
@@ -167,6 +167,15 @@
     <p class="nota" id="partidas-total"></p>
     <div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Descripción</th><th class="numero">Cantidad base</th><th class="numero">Plan al corte</th><th class="numero">Real al corte</th><th></th></tr></thead><tbody id="partidas-lista"></tbody></table></div>
     <button class="boton secundario" type="button" id="partidas-mas">Ver más partidas</button>
+   </article>
+   <article class="panel ancho" aria-labelledby="titulo-variacion">
+    <div class="panel-head variacion-encabezado"><div><h2 id="titulo-variacion">13.01 · Variación por aumento de cantidades</h2><p>Excedentes validados a la fecha de corte frente a la previsión del 10 % del Ajuste 03.</p></div>
+     <button type="button" id="variacion-cargar" class="boton secundario">Importar precios unitarios</button>
+     <input type="file" id="variacion-archivo" accept=".json,application/json" hidden>
+    </div>
+    <div id="variacion-totales" class="mini-kpis variacion-kpis"></div>
+    <p class="nota" id="variacion-precios"></p>
+    <div id="variacion-lista"></div>
    </article>
   </section>
 

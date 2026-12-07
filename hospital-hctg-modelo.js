@@ -53,6 +53,13 @@
   function credito(p,cantidad){
     return p.peso*Math.min(1,Math.max(0,cantidad/p.qty));
   }
+  function variacion(p,anterior,cantidad=0){
+    const total=redondear(anterior+cantidad);
+    const excedente=redondear(Math.max(0,total-p.qty));
+    const previo=redondear(Math.max(0,anterior-p.qty));
+    return {total,excedente,incremento:redondear(excedente-previo)};
+  }
+
   function estadoAl(registros,fecha,excluirFecha=false){
     const cantidades=new Map();
     let partes=0;
@@ -95,7 +102,7 @@
     const repetidas=new Set();
     const mediciones=r.mediciones.map(m=>{
       const p=porId.get(m?.id), e=texto(m?.evidencia??'');
-      if(!p||repetidas.has(p.id)||typeof m.qty!=='number'||!Number.isFinite(m.qty)||m.qty<=0||m.qty>p.qty+tolerancia||!redondear(m.qty))throw Error('Revisa el metrado de la partida '+(m?.id||'seleccionada')+'.');
+      if(!p||repetidas.has(p.id)||typeof m.qty!=='number'||!Number.isFinite(m.qty)||m.qty<=0||m.qty>Number.MAX_SAFE_INTEGER||(p.metodo==='Hito'&&m.qty>p.qty+tolerancia)||!redondear(m.qty))throw Error('Revisa el metrado de la partida '+(m?.id||'seleccionada')+'.');
       if(e===null||e.length>180)throw Error('Revisa la referencia de la partida '+p.id+'.');
       if(r.estado==='validado'&&p.metodo==='Hito'&&p.qty===1&&Math.abs(m.qty-1)>tolerancia)throw Error('La partida '+p.id+' se acredita al aceptar el hito completo.');
       repetidas.add(p.id);
@@ -108,7 +115,7 @@
     if(programaCumplido)parte.programaCumplido=true;
     return {parte,fotos};
   }
-  function validarSaldo(registros){
+  function validarHitos(registros){
     const cantidades=new Map(), hitos=new Map();
     for(const r of registros.filter(cuenta).slice().sort(porFecha)){
       for(const id of r.hitos||[]){
@@ -116,8 +123,10 @@
         hitos.set(id,r.fecha);
       }
       for(const m of r.mediciones){
-        const p=porId.get(m.id), q=redondear((cantidades.get(m.id)||0)+m.qty);
-        if(q>p.qty+tolerancia)throw Error('La partida '+p.id+' supera la cantidad base al '+r.fecha+'. Revisa también los partes posteriores.');
+        const p=porId.get(m.id);
+        if(p.metodo!=='Hito')continue;
+        const q=redondear((cantidades.get(m.id)||0)+m.qty);
+        if(q>p.qty+tolerancia)throw Error('El hito de la partida '+p.id+' ya se acreditó. Revisa los partes registrados.');
         cantidades.set(p.id,q);
       }
     }
@@ -190,7 +199,7 @@
     return transaccion((todos,store,galeria)=>{
       const actual=todos.find(x=>x.fecha===recibido.fecha);
       if((actual?.actualizado||'')!==version)throw Error('El parte cambió en otra pestaña. Abre de nuevo la fecha antes de guardar.');
-      validarSaldo(todos.filter(x=>x.fecha!==recibido.fecha).concat(recibido));
+      validarHitos(todos.filter(x=>x.fecha!==recibido.fecha).concat(recibido));
       store.put(recibido);
       if(fotos.length)galeria.put({fecha:recibido.fecha,fotos});
       else galeria.delete(recibido.fecha);
@@ -211,7 +220,7 @@
           JSON.stringify(fotosPorFecha.get(parte.fecha)||[])!==JSON.stringify(fotos)))throw Error('Existe una versión diferente del '+parte.fecha+' en este navegador. El respaldo no se aplicó.');
         if(!previo)nuevos.push(entrada);
       }
-      validarSaldo(todos.concat(nuevos.map(x=>x.parte)));
+      validarHitos(todos.concat(nuevos.map(x=>x.parte)));
       for(const {parte,fotos} of nuevos){
         store.put(parte);
         if(fotos.length)galeria.put({fecha:parte.fecha,fotos});
@@ -220,6 +229,6 @@
     },true);
   }
 
-  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,tareasSinMetrado,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar});
+  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,tareasSinMetrado,credito,variacion,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar});
 })();
 
