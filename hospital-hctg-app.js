@@ -1,0 +1,397 @@
+(() => {
+  'use strict';
+  const M=window.HCTG;
+  const {puedeCargar}=window.HCTG_ACCESO;
+  const {datos,info,porId}=M;
+  const el=id=>document.getElementById(id);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  const multi=s=>esc(s).replace(/\n/g,'<br>');
+  const fmt=(n,decimales=3)=>n==null?'—':new Intl.NumberFormat('es-VE',{maximumFractionDigits:decimales}).format(n);
+  const pct=n=>n==null?'—':fmt(n*100,2)+' %';
+  const pp=n=>n==null?'—':(n>0?'+':'')+fmt(n*100,2)+' pp';
+  const fechaFmt=(f,larga=false)=>new Intl.DateTimeFormat('es-VE',larga?{dateStyle:'medium',timeZone:'UTC'}:{day:'2-digit',month:'2-digit',timeZone:'UTC'}).format(new Date(f+'T12:00:00Z'));
+  const qFmt=(p,q)=>fmt(q)+' '+esc(p.unidad);
+  const key=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+  const textoEstado=r=>M.estados[r?.estado||'pendiente'];
+  const etiquetaEstado=r=>'<span class="estado '+(r?.estado||'pendiente')+'">'+textoEstado(r)+'</span>';
+  const deltaClass=n=>n==null?'':n<0?'negativo':n>0?'positivo':'';
+  const titulos={resumen:'Resumen de obra',cronograma:'Cronograma de ejecución',partidas:'Partidas de obra',diario:'Diario de obra',reportes:'Reportes de avance'};
+  let vista='resumen',fecha=M.hoy(),registros=[],listaLimite=35,imagen=0,edicion=null,sucio=false,guardarEnCurso=false,toastTimer;
+  if(fecha<info.inicio)fecha=info.corte;
+  const vigente=()=>registros.find(r=>r.fecha===fecha);
+  const hoyValido=()=>fecha>=info.inicio&&fecha<=M.hoy();
+  const partidaActual=()=>porId.get(el('medicion-partida').value);
+  const diasPlan=M.diasEntre(info.inicio,info.finControl)+1;
+  const capOptions=datos.capitulos.map(c=>'<option value="'+c.id+'">'+c.id+' · '+esc(c.nombre)+'</option>').join('');
+  for(const id of ['buscar-cap','medicion-cap'])el(id).insertAdjacentHTML('beforeend',capOptions);
+  el('fecha').value=fecha;
+  el('diario-lectura').hidden=puedeCargar;
+  for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).disabled=!puedeCargar;
+  el('respaldo-subir').hidden=!puedeCargar;
+
+  function aviso(msg,error=false){
+    clearTimeout(toastTimer);
+    const box=el('mensaje');
+    box.textContent=msg;
+    box.classList.toggle('error',error);
+    box.hidden=false;
+    toastTimer=setTimeout(()=>box.hidden=true,error?7000:4300);
+  }
+  function hero(){
+    const v=datos.vistas[imagen];
+    el('hero').style.backgroundImage='url("'+v.src+'")';
+    el('hero-caption').textContent='Visualización de diseño · '+v.titulo;
+  }
+  function activar(){
+    const destino=location.hash.slice(1);
+    vista=Object.hasOwn(titulos,destino)?destino:'resumen';
+    for(const s of document.querySelectorAll('.vista'))s.hidden=s.id!==vista;
+    for(const a of document.querySelectorAll('[data-view]')){
+      if(a.dataset.view===vista)a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    }
+    el('vista-titulo').textContent=titulos[vista];
+    render();
+  }
+  function ir(destino){
+    if(location.hash==='#'+destino)activar();
+    else location.hash=destino;
+  }
+  function kpi(t,v,hint,cls=''){
+    return '<div class="kpi"><h3>'+esc(t)+'</h3><strong class="'+cls+'">'+esc(v)+'</strong><small>'+esc(hint)+'</small></div>';
+  }
+  function capituloAl(cap,estado){
+    let plan=0,real=0;
+    for(const p of datos.partidas.filter(p=>p.cap===cap.id)){
+      plan+=M.credito(p,M.planCantidad(p,fecha));
+      real+=M.credito(p,estado.cantidades.get(p.id)||0);
+    }
+    return {plan:plan/cap.peso,real:estado.partes?real/cap.peso:null};
+  }
+  function resumen(){
+    const estado=M.estadoAl(registros,fecha), plan=M.planFecha(fecha), brecha=estado.real==null?null:estado.real-plan;
+    el('kpis').innerHTML=[
+      kpi('Plan de control',pct(plan),'Línea base +20 días'),
+      kpi('Avance real',estado.real==null?'Pendiente':pct(estado.real),estado.partes+' partes validados al corte'),
+      kpi('Desviación',pp(brecha),'Real frente al plan acumulado',deltaClass(brecha)),
+      kpi('Cierre de control',fechaFmt(info.finControl,true),'Estimación '+fechaFmt(info.finEstimado,true))
+    ].join('');
+    const d=M.calendario.get(fecha);
+    el('prioridad').textContent=d?.programado||'No hay actividades programadas para este día.';
+    const frentes=datos.programa.filter(p=>p.inicio<=fecha&&p.fin>=fecha);
+    el('frentes').innerHTML=frentes.slice(0,3).map(p=>'<div class="frente"><b>'+p.id+'</b>'+esc(p.nombre)+'<small>'+esc(p.liberacion)+'</small></div>').join('')+
+      (frentes.length>3?'<p class="nota" style="margin-top:8px">'+(frentes.length-3)+' actividades adicionales en el cronograma.</p>':'');
+    el('capitulos-lista').innerHTML=datos.capitulos.map(c=>{
+      const r=capituloAl(c,estado);
+      return '<tr><td><b class="id">'+c.id+'</b> · '+esc(c.nombre)+'</td><td class="numero">'+pct(c.peso)+'</td><td class="numero">'+pct(r.plan)+'</td><td class="numero">'+pct(r.real)+'</td><td class="numero '+deltaClass(r.real==null?null:r.real-r.plan)+'">'+pp(r.real==null?null:r.real-r.plan)+'</td></tr>';
+    }).join('');
+    el('curva-nota').textContent=estado.partes?'El avance real se traza hasta la última jornada validada.':'El real aparecerá al validar el primer parte de obra.';
+    dibujar();
+  }
+  function dibujar(){
+    if(vista!=='resumen')return;
+    const canvas=el('curva'), ancho=canvas.clientWidth, alto=canvas.clientHeight;
+    if(!ancho||!alto)return;
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    canvas.width=ancho*dpr;canvas.height=alto*dpr;
+    const ctx=canvas.getContext('2d');
+    ctx.scale(dpr,dpr);
+    const pad={i:45,d:12,t:12,b:28};
+    const x=d=>pad.i+(ancho-pad.i-pad.d)*Math.max(0,Math.min(1,M.diasEntre(M.sumarDias(info.inicio,-1),d)/diasPlan));
+    const y=v=>pad.t+(1-v)*(alto-pad.t-pad.b);
+    ctx.strokeStyle='#e2e9ef';ctx.fillStyle='#536d81';ctx.font='12px "Segoe UI", Arial';
+    ctx.textAlign='right';ctx.textBaseline='middle';ctx.lineWidth=1;
+    for(const v of [0,.25,.5,.75,1]){
+      ctx.beginPath();ctx.moveTo(pad.i,y(v));ctx.lineTo(ancho-pad.d,y(v));ctx.stroke();ctx.fillText(Math.round(v*100)+' %',pad.i-7,y(v));
+    }
+    ctx.textAlign='center';
+    for(const f of ['2026-11-30','2027-01-01','2027-02-01','2027-03-01','2027-04-01','2027-05-01']){
+      ctx.fillText(fechaFmt(f),Math.max(pad.i,Math.min(ancho-20,x(f))),alto-10);
+    }
+    function trazo(puntos,color,dash=[]){
+      if(!puntos.length)return;
+      ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2.5;ctx.setLineDash(dash);ctx.beginPath();
+      puntos.forEach(([f,v],i)=>i?ctx.lineTo(x(f),y(v)):ctx.moveTo(x(f),y(v)));ctx.stroke();ctx.setLineDash([]);
+      if(puntos.length<=153){const [f,v]=puntos.at(-1);ctx.beginPath();ctx.arc(x(f),y(v),4,0,Math.PI*2);ctx.fill();}
+    }
+    const inicial=[M.sumarDias(info.inicio,-1),0];
+    if(el('ver-estimacion').checked)trazo([inicial,...datos.dias.map(d=>[d.fecha,d.estimado])],'#9a7036',[6,4]);
+    trazo([inicial,...datos.dias.map(d=>[d.fecha,d.plan])],'#1a5890');
+    const real=registros.filter(r=>M.cuenta(r)&&r.fecha<=fecha).map(r=>[r.fecha,M.estadoAl(registros,r.fecha).real]);
+    trazo(real,'#087d73');
+    ctx.strokeStyle='#ad4c40';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.moveTo(x(fecha),pad.t);ctx.lineTo(x(fecha),alto-pad.b);ctx.stroke();ctx.setLineDash([]);
+  }
+  function cronograma(){
+    const f=el('gantt-filtro').value;
+    const r=datos.programa.filter(p=>!f||(f==='hitos'?p.hito:p.inicio<=fecha&&p.fin>=fecha));
+    const pos=d=>Math.max(0,Math.min(100,100*M.diasEntre(info.inicio,d)/diasPlan));
+    el('plan-kpis').innerHTML=[
+      kpi('Inicio programado',fechaFmt(info.inicio,true),'Plan maestro'),
+      kpi('Estimación operativa',fechaFmt(info.finEstimado,true),'133 días calendario'),
+      kpi('Línea base de control',fechaFmt(info.finControl,true),'153 días calendario'),
+      kpi('Calendario de control','149 jornadas','4 pausas programadas')
+    ].join('');
+    el('gantt-total').textContent=r.length+' de '+datos.programa.length+' paquetes e hitos · Abre un renglón para ver sus prelaciones.';
+    const eje=['30/11','Ene.','Feb.','Mar.','Abr.','01/05'].map(a=>'<span>'+a+'</span>').join('');
+    el('gantt').innerHTML='<div class="gantt-grid"><div class="gantt-tit">Paquete o hito</div><div class="gantt-eje">'+eje+'</div>'+
+      r.map(p=>'<div class="gantt-fila"><details><summary><b class="id">'+p.id+'</b> · '+esc(p.nombre)+'</summary>'+
+        '<small>'+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin)+' · '+esc(p.responsable)+'</small>'+
+        '<small><b>Prelaciones</b> '+esc(p.pre||'Inicio')+'<br><b>Liberación</b> '+esc(p.liberacion)+'</small>'+
+        '</details></div><div class="gantt-fila"><div class="gantt-track" style="width:100%" title="'+esc(p.nombre)+' · '+fechaFmt(p.inicio)+' – '+fechaFmt(p.fin)+'">'+
+        '<span class="gantt-barra '+(p.hito?'gantt-hito':'')+'" style="left:'+Math.min(98.8,pos(p.inicio))+'%;width:'+(pos(M.sumarDias(p.fin,1))-pos(p.inicio))+'%"></span>'+
+        '<span class="gantt-corte" style="left:'+pos(fecha)+'%" aria-hidden="true"></span></div></div>').join('')+'</div>';
+    el('restricciones-lista').innerHTML=datos.restricciones.map(r=>'<tr><td><b class="id">'+r.id+'</b> · '+esc(r.nombre)+'</td><td>'+fechaFmt(r.fecha,true)+'</td><td>'+esc(r.responsable)+'</td><td>'+esc(r.cierre)+'</td></tr>').join('');
+  }
+  function buscarPartidas(q,cap){
+    const filtro=key(q.trim());
+    return datos.partidas.filter(p=>(!cap||p.cap===cap)&&(!filtro||key(p.id+' '+p.codigo+' '+p.nombre+' '+p.paquete).includes(filtro)));
+  }
+  function partidasView(){
+    const list=buscarPartidas(el('buscar').value,el('buscar-cap').value);
+    const estado=M.estadoAl(registros,fecha);
+    el('partidas-total').textContent=Math.min(list.length,listaLimite)+' de '+list.length+' partidas';
+    el('partidas-mas').hidden=list.length<=listaLimite;
+    el('partidas-lista').innerHTML=list.slice(0,listaLimite).map(p=>{
+      const q=estado.cantidades.get(p.id)||0;
+      return '<tr><td class="id">'+p.id+'<br><small>'+esc(p.codigo)+'</small></td><td>'+esc(p.nombre)+'<br><small>'+p.paquete+' · '+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin)+'</small></td>'+
+        '<td class="numero">'+qFmt(p,p.qty)+'</td><td class="numero">'+qFmt(p,M.planCantidad(p,fecha))+'</td><td class="numero">'+(estado.partes?qFmt(p,q):'—')+'</td>'+
+        '<td><button type="button" class="boton secundario" data-partida="'+p.id+'">Medir</button></td></tr>';
+    }).join('')||'<tr><td colspan="6">No hay partidas que coincidan.</td></tr>';
+  }
+  function vacia(){
+    return {fecha,estado:'borrador',nota:'',incidencias:'',evidencia:'',mediciones:[],actualizado:''};
+  }
+  function abrirParte(){
+    const existente=vigente();
+    edicion=existente?structuredClone(existente):vacia();
+    el('parte-estado').value=edicion.estado;
+    el('parte-evidencia').value=edicion.evidencia;
+    el('parte-nota').value=edicion.nota;
+    el('parte-incidencias').value=edicion.incidencias;
+    el('medicion-cantidad').value='';
+    el('medicion-evidencia').value='';
+    sucio=false;
+  }
+  function opciones(preset=''){
+    const anterior=preset||el('medicion-partida').value;
+    const list=buscarPartidas(el('medicion-buscar').value,el('medicion-cap').value);
+    el('medicion-partida').innerHTML='<option value="">Selecciona la partida</option>'+list.map(p=>'<option value="'+p.id+'">'+p.id+' · '+esc(p.nombre)+'</option>').join('');
+    el('medicion-partida').value=list.some(p=>p.id===anterior)?anterior:'';
+  }
+  function cargarMedicion(){
+    const previa=edicion?.mediciones.find(m=>m.id===el('medicion-partida').value);
+    el('medicion-cantidad').value=previa?.qty??'';
+    el('medicion-evidencia').value=previa?.evidencia??'';
+    contraste();
+  }
+  function contraste(){
+    const p=partidaActual();
+    const puedeMedir=puedeCargar&&!!p&&hoyValido();
+    for(const id of ['medicion-anadir','medicion-cantidad','medicion-evidencia'])el(id).disabled=!puedeMedir;
+    if(!p){
+      el('medicion-detalle').textContent='';
+      el('medicion-unidad').textContent='';
+      el('contraste-titulo').textContent='Selecciona una partida para ver sus cantidades.';
+      el('contraste-lectura').replaceChildren();
+      el('contraste-jornada').replaceChildren();
+      return;
+    }
+    const prev=M.estadoAl(registros,fecha,true).cantidades.get(p.id)||0;
+    const futuro=M.estadoAl(registros,'9999-12-31').cantidades.get(p.id)||0;
+    const actual=vigente(), acreditado=actual&&M.cuenta(actual)?actual.mediciones.find(m=>m.id===p.id)?.qty||0:0;
+    const tope=Math.max(0,Number((p.qty-(futuro-acreditado)).toFixed(9)));
+    const entrada=el('medicion-cantidad');
+    entrada.max=tope;
+    const q=entrada.valueAsNumber;
+    const preparado=edicion.mediciones.find(m=>m.id===p.id)?.qty||0;
+    const sugerido=entrada.value===''?preparado:q;
+    const valido=Number.isFinite(sugerido)&&sugerido>=0&&sugerido<=tope+1e-8;
+    const previsto=M.planCantidad(p,fecha), nuevo=valido?prev+sugerido:null;
+    el('medicion-detalle').textContent=p.id+' · '+p.codigo+' · '+p.paquete+' · '+(p.metodo==='Hito'?'Medición por aceptación':'Medición por cantidad');
+    el('medicion-unidad').textContent='('+p.unidad+')';
+    el('contraste-titulo').textContent=p.id+' · '+p.nombre;
+    const mini=(label,value,cls='')=>'<div class="mini '+cls+'"><span>'+label+'</span><b>'+value+'</b></div>';
+    el('contraste-lectura').innerHTML='<div class="mini-kpis">'+
+      mini('Cantidad base',qFmt(p,p.qty))+mini('Plan al corte',qFmt(p,previsto))+
+      mini('Acumulado validado anterior',qFmt(p,prev))+mini('Ejecutado en la jornada',valido?qFmt(p,sugerido):'—')+
+      mini('Nuevo acumulado',valido?qFmt(p,nuevo):'—','resalta')+mini('Avance de la partida',valido?pct(nuevo/p.qty):'—')+'</div>';
+    el('contraste-jornada').innerHTML=valido?
+      '<p class="nota"><b class="'+deltaClass(nuevo-previsto)+'">'+(nuevo>=previsto?'+':'')+qFmt(p,nuevo-previsto)+'</b> frente al plan de la partida. Proyección del parte hasta su validación.</p>':
+      '<p class="nota negativo">La cantidad disponible para esta jornada es '+qFmt(p,tope)+'.</p>';
+  }
+  function mediciones(){
+    const list=edicion.mediciones;
+    el('mediciones-draft').innerHTML=list.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Cantidad de la jornada</th><th>Referencia</th><th></th></tr></thead><tbody>'+
+      list.map(m=>'<tr><td><b class="id">'+m.id+'</b> · '+esc(porId.get(m.id).nombre)+'</td><td>'+qFmt(porId.get(m.id),m.qty)+'</td><td>'+esc(m.evidencia||'—')+'</td><td><button class="boton secundario" type="button" data-quitar="'+m.id+'">Quitar</button></td></tr>').join('')+
+      '</tbody></table></div>':'<p class="jornada-vacia">Todavía no hay mediciones añadidas para esta jornada.</p>';
+    for(const boton of el('mediciones-draft').querySelectorAll('[data-quitar]'))boton.disabled=!puedeCargar;
+  }
+  function diario(){
+    if(!edicion||edicion.fecha!==fecha)abrirParte();
+    el('diario-titulo').textContent='Medición · '+fechaFmt(fecha,true);
+    const guardado=vigente();
+    el('diario-estado').innerHTML=etiquetaEstado(guardado)+(hoyValido()?'':' · Elige una fecha de obra hasta hoy.');
+    el('parte-guardar').disabled=!puedeCargar||!hoyValido()||guardarEnCurso;
+    contraste();
+    mediciones();
+  }
+  function reporte(){
+    const tipo=el('reporte-tipo').value;
+    const semana=tipo==='semanal'?M.semana(fecha):null;
+    const rango={inicio:semana?.inicio??fecha,fin:fecha};
+    const estado=M.estadoAl(registros,rango.fin);
+    const previo=M.estadoAl(registros,rango.inicio,true);
+    const plan=M.planFecha(rango.fin);
+    const periodo=registros.filter(r=>rango.inicio<=r.fecha&&r.fecha<=rango.fin);
+    const enPeriodo=periodo.filter(M.cuenta);
+    const estadoDoc=enPeriodo.length?'Con partes validados':'Pendiente de validación';
+    const detalle=semana?'Semana del '+fechaFmt(semana.inicio)+' al '+fechaFmt(semana.fin,true)+' · Corte '+fechaFmt(fecha,true):fechaFmt(fecha,true);
+    const titulo=tipo==='semanal'?'REPORTE SEMANAL DE EJECUCIÓN':'REPORTE DIARIO DE OBRA';
+    const codigo='ADD-HCTG-'+(semana?'RS':'RD')+'-'+(semana?.fin??fecha).replaceAll('-','');
+    el('reporte-rango').textContent=detalle+' · '+estadoDoc;
+    const avances=new Map();
+    for(const r of enPeriodo)for(const m of r.mediciones){
+      const a=avances.get(m.id)||{qty:0,evidencias:new Set()};
+      a.qty+=m.qty;
+      const evidencia=m.evidencia||r.evidencia;
+      if(evidencia)a.evidencias.add(evidencia);
+      avances.set(m.id,a);
+    }
+    const tablaAv=[...avances].sort(([a],[b])=>a.localeCompare(b)).map(([id,a])=>{
+      const p=porId.get(id), acumulado=estado.cantidades.get(id)||0, programado=M.planCantidad(p,rango.fin);
+      return '<tr><td><b>'+id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,a.qty)+'</td>'+
+          '<td class="numero">'+qFmt(p,acumulado)+'</td><td class="numero">'+qFmt(p,programado)+'</td><td>'+esc([...a.evidencias].join(' · '))+'</td></tr>';
+    }).join('');
+    const dias=[];
+    for(let f=rango.inicio;f<=rango.fin;f=M.sumarDias(f,1)){
+      const r=periodo.find(x=>x.fecha===f), p=M.calendario.get(f);
+      const registrado=r&&M.cuenta(r);
+      dias.push('<tr><td>'+fechaFmt(f)+'</td><td>'+esc(p?.programado||'—')+'</td><td>'+textoEstado(r)+'</td>'+
+       '<td>'+(registrado?[r.nota,r.incidencias].filter(Boolean).map(multi).join('<br>')||'—':'—')+'</td></tr>');
+    }
+    const docK=(et,v)=>'<div><span>'+et+'</span><b>'+v+'</b></div>';
+    el('reporte-vista').innerHTML='<div class="documento"><header class="doc-marca"><img src="hospital-hctg-addison.png" alt="ADDISON">'+
+      '<div>SUMINISTROS ADDISON, C.A.<br><small>Ingeniería · Procura · Construcción · RIF J-40254910-5</small></div><small>'+codigo+' · REV. 00</small></header>'+
+      '<div class="doc-cab"><h1>'+titulo+'</h1><p>UNIDAD DE IMAGENOLOGÍA HCTG · FASE 1</p><p>'+detalle+' · Cliente CVG</p></div>'+
+      '<div class="doc-kpis">'+docK('PLAN +20 AL CORTE',pct(plan))+docK('AVANCE REAL',estado.real==null?'Pendiente':pct(estado.real))+
+      docK('DESVIACIÓN',estado.real==null?'—':pp(estado.real-plan))+'</div>'+
+      '<p><b>'+estadoDoc+'</b> · '+enPeriodo.length+' de '+(M.diasEntre(rango.inicio,rango.fin)+1)+' jornadas con parte validado'+
+      (enPeriodo.length?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
+      '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
+      '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th><th>Evidencia</th></tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
+    el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th>Referencia</th><th></th></tr></thead><tbody>'+
+      registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+'</td><td>'+esc(r.evidencia||'—')+
+        '</td><td><button class="boton secundario" type="button" data-abrir-parte="'+r.fecha+'">Abrir parte</button></td></tr>').join('')+
+      '</tbody></table></div>':'<p class="jornada-vacia">Aún no hay partes guardados.</p>';
+  }
+  function render(){
+    if(vista==='resumen')resumen();
+    if(vista==='cronograma')cronograma();
+    if(vista==='partidas')partidasView();
+    if(vista==='diario')diario();
+    if(vista==='reportes')reporte();
+  }
+  function cambiarFecha(f){
+    if(!M.fechaValida(f)||f<info.inicio){el('fecha').value=fecha;aviso('Elige una fecha desde el inicio de la obra.',true);return false;}
+    if(f!==fecha&&sucio&&!confirm('Hay cambios sin guardar en esta jornada. ¿Cambiar de fecha?')){el('fecha').value=fecha;return false;}
+    if(f!==fecha){
+      fecha=f;el('fecha').value=f;abrirParte();opciones();
+    }
+    render();
+    return true;
+  }
+
+  addEventListener('hashchange',activar);
+  addEventListener('resize',dibujar);
+  el('fecha').addEventListener('change',e=>cambiarFecha(e.target.value));
+  el('abrir-diario').addEventListener('click',()=>ir('diario'));
+  el('hero-siguiente').addEventListener('click',()=>{imagen=(imagen+1)%datos.vistas.length;hero();});
+  el('ver-estimacion').addEventListener('change',dibujar);
+  el('gantt-filtro').addEventListener('change',cronograma);
+  const filtrar=()=>{listaLimite=35;partidasView();};
+  el('buscar').addEventListener('input',filtrar);
+  el('buscar-cap').addEventListener('change',filtrar);
+  el('partidas-mas').addEventListener('click',()=>{listaLimite+=35;partidasView();});
+  el('partidas-lista').addEventListener('click',e=>{
+    const id=e.target.closest('[data-partida]')?.dataset.partida;
+    if(!id)return;
+    el('medicion-buscar').value='';el('medicion-cap').value='';
+    opciones(id);cargarMedicion();ir('diario');
+  });
+  for(const [id,event] of [['medicion-cap','change'],['medicion-buscar','input']]){
+    el(id).addEventListener(event,()=>{opciones();cargarMedicion();});
+  }
+  el('medicion-partida').addEventListener('change',cargarMedicion);
+  el('medicion-cantidad').addEventListener('input',contraste);
+  el('medicion-form').addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!puedeCargar)return;
+    const p=partidaActual(), input=el('medicion-cantidad'), q=input.valueAsNumber;
+    if(!p||!hoyValido()||!Number.isFinite(q)||q<=0||q>Number(input.max)+1e-8){aviso('Ingresa una cantidad positiva que quede dentro del saldo de la partida.',true);return;}
+    const entrada={id:p.id,qty:q,evidencia:el('medicion-evidencia').value.trim()};
+    edicion.mediciones=edicion.mediciones.filter(m=>m.id!==p.id).concat(entrada).sort((a,b)=>a.id.localeCompare(b.id));
+    sucio=true;
+    mediciones();contraste();
+    aviso('Medición añadida al parte de la jornada.');
+  });
+  el('mediciones-draft').addEventListener('click',e=>{
+    const id=e.target.closest('[data-quitar]')?.dataset.quitar;
+    if(!puedeCargar||!id||!hoyValido())return;
+    edicion.mediciones=edicion.mediciones.filter(x=>x.id!==id);
+    sucio=true;
+    if(el('medicion-partida').value===id)cargarMedicion();
+    mediciones();contraste();
+  });
+  for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).addEventListener('input',()=>sucio=true);
+  el('parte-guardar').addEventListener('click',async()=>{
+    if(!puedeCargar||!hoyValido()||guardarEnCurso)return;
+    const i=el('medicion-cantidad'), seleccion=partidaActual();
+    const cantidadAñadida=edicion.mediciones.find(x=>x.id===seleccion?.id);
+    if(i.value!==''&&i.valueAsNumber!==cantidadAñadida?.qty){
+      aviso('Añade la medición escrita antes de guardar el parte.',true);return;
+    }
+    const seleccionado=fecha;
+    guardarEnCurso=true;el('parte-guardar').disabled=true;
+    try{
+      const resultado=await M.guardar({...edicion,estado:el('parte-estado').value,
+        evidencia:el('parte-evidencia').value,nota:el('parte-nota').value,incidencias:el('parte-incidencias').value},edicion.actualizado);
+      registros=await M.leer();
+      if(fecha===seleccionado){abrirParte();opciones(seleccion?.id);cargarMedicion();}
+      aviso(resultado.estado==='borrador'?'Borrador guardado.':'Parte guardado y avance actualizado.');
+    }catch(e){aviso(e.message,true);}
+    finally{guardarEnCurso=false;render();}
+  });
+  el('reporte-tipo').addEventListener('change',reporte);
+  el('reporte-imprimir').addEventListener('click',()=>window.print());
+  el('partes-lista').addEventListener('click',e=>{
+    const f=e.target.closest('[data-abrir-parte]')?.dataset.abrirParte;
+    if(f&&cambiarFecha(f))ir('diario');
+  });
+  el('respaldo-bajar').addEventListener('click',async()=>{
+    try{
+      const partes=await M.leer(), data={proyecto:'HCTG-F1-AJUSTE03',version:1,partes};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='HCTG-partes-'+M.hoy()+'.json';a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }catch(e){aviso(e.message,true);}
+  });
+  el('respaldo-subir').addEventListener('click',()=>el('respaldo-archivo').click());
+  el('respaldo-archivo').addEventListener('change',async e=>{
+    const archivo=e.target.files[0];e.target.value='';
+    if(!puedeCargar||!archivo)return;
+    if(sucio){aviso('Guarda la jornada abierta antes de importar el respaldo.',true);return;}
+    try{
+      const n=await M.importar(JSON.parse(await archivo.text()));
+      registros=await M.leer();abrirParte();opciones();render();
+      aviso(n+' partes añadidos desde el respaldo.');
+    }catch(e){aviso(e.message,true);}
+  });
+
+  hero();
+  M.leer().then(rs=>{
+    registros=rs;abrirParte();opciones();activar();
+  }).catch(e=>{abrirParte();opciones();activar();aviso(e.message,true);});
+})();
+

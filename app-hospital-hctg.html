@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Centro de Control de planificación y avance de obra del Centro de Imagenología del Hospital HCTG de CVG.">
+<title>Centro de Control de Obra · HCTG | ADDISON</title>
+<link rel="icon" href="hospital-hctg-addison.png">
+<link rel="stylesheet" href="hospital-hctg.css">
+<script>
+(() => {
+  function leer(clave) {
+    try {
+      const sesion=JSON.parse(window[clave].getItem('addison_sess')||'null');
+      return typeof sesion?.u==='string'&&sesion.u.trim()?sesion:null;
+    } catch { return null; }
+  }
+  const sesion=leer('sessionStorage')||leer('localStorage');
+  if(!sesion){ location.replace('index.html?login=1&proyecto=hctg'); return; }
+  const administrador=sesion.rol==='ADMIN';
+  if(!administrador&&(!Array.isArray(sesion.proy)||!sesion.proy.includes('hctg')))return;
+  window.HCTG_ACCESO=Object.freeze({
+    usuario:sesion.u,
+    puedeCargar:administrador||!!(sesion.perms?.diario||sesion.perms?.edit)
+  });
+})();
+</script>
+</head>
+<body>
+<main id="estado-acceso" class="estado-acceso">
+ <section class="panel"><h1>Acceso al proyecto Hospital HCTG</h1><p>Solicita al administrador de ADDISON que habilite el proyecto en tu cuenta.</p><a class="boton primario" href="empresas.html">Volver a Proyectos</a></section>
+</main>
+<div class="aplicacion" id="hctg-contenido" hidden>
+<a href="#contenido" class="salto">Ir al contenido</a>
+ <aside class="sidebar" aria-label="Navegación">
+  <a class="marca" href="#resumen"><span class="marca-logo"><img src="hospital-hctg-addison.png" alt=""></span><span><b>ADDISON</b><small>Control de obra</small></span></a>
+  <div class="proyecto-aside"><span>Hospital HCTG</span><small>Imagenología · Fase 1</small></div>
+  <nav>
+   <a href="empresas.html?c=cvg"><span class="nav-icon" aria-hidden="true">‹</span>Volver a Proyectos</a>
+   <a href="#resumen" data-view="resumen"><span class="nav-icon" aria-hidden="true">▦</span>Resumen</a>
+   <a href="#cronograma" data-view="cronograma"><span class="nav-icon" aria-hidden="true">▤</span>Cronograma</a>
+   <a href="#partidas" data-view="partidas"><span class="nav-icon" aria-hidden="true">≡</span>Partidas</a>
+   <a href="#diario" data-view="diario"><span class="nav-icon" aria-hidden="true">⊕</span>Diario de obra</a>
+   <a href="#reportes" data-view="reportes"><span class="nav-icon" aria-hidden="true">▧</span>Reportes</a>
+  </nav>
+  <details class="respaldo">
+   <summary>Respaldo de registros</summary>
+   <div><p>Los partes se guardan en este navegador.</p>
+    <button id="respaldo-bajar" class="boton discreto" type="button">Descargar respaldo</button>
+    <button id="respaldo-subir" class="boton discreto" type="button">Importar respaldo</button>
+    <input id="respaldo-archivo" type="file" accept=".json,application/json" hidden>
+   </div>
+  </details>
+ </aside>
+
+ <main id="contenido">
+  <header class="barra">
+   <div><p class="etiqueta">Planificación · Fase 1</p><strong id="vista-titulo">Resumen de obra</strong><small class="usuario-hctg" id="usuario-hctg"></small></div>
+   <div class="barra-acciones"><label class="control fecha">Fecha de corte<input id="fecha" type="date" min="2026-11-30" aria-label="Fecha de corte"></label><button type="button" class="boton primario" id="abrir-diario">Registrar jornada</button></div>
+  </header>
+
+  <section id="resumen" class="vista" aria-label="Resumen">
+   <div class="hero" id="hero">
+    <div class="hero-contenido"><span class="hero-etiqueta">HOSPITAL HCTG DE CVG</span><h1>Centro de<br>Imagenología</h1><p>Tomografía y resonancia magnética</p></div>
+    <div class="hero-selector"><span id="hero-caption">Visualización de diseño · Fachada principal</span><button id="hero-siguiente" type="button" class="boton hero-btn">Cambiar vista</button></div>
+   </div>
+   <div class="kpis" id="kpis" aria-live="polite"></div>
+   <div class="rejilla">
+    <article class="panel">
+     <div class="panel-head"><div><h2>Curva S</h2><p>Avance acumulado de la obra</p></div><label class="check"><input id="ver-estimacion" type="checkbox"> Estimación operativa</label></div>
+     <div class="leyenda"><span class="marca-plan">Plan de control +20</span><span class="marca-real">Real validado</span></div>
+     <canvas id="curva" role="img" aria-label="Curva de avance acumulado planificado y validado"></canvas>
+     <p id="curva-nota" class="nota"></p>
+    </article>
+    <article class="panel agenda">
+     <h2>Programa del día</h2><p id="prioridad"></p>
+     <div id="frentes"></div>
+     <a class="enlace" href="#cronograma">Ver cronograma completo</a>
+    </article>
+   </div>
+   <article class="panel ancho total-capitulos">
+    <div class="panel-head"><div><h2>Avance por capítulo</h2><p>Plan acumulado y mediciones validadas al corte</p></div><a href="#partidas" class="boton secundario">Ver partidas</a></div>
+    <div class="scroll"><table class="tabla" aria-label="Avance por capítulo"><thead><tr><th>Capítulo</th><th class="numero">Peso</th><th class="numero">Plan</th><th class="numero">Real</th><th class="numero">Desviación</th></tr></thead><tbody id="capitulos-lista"></tbody></table></div>
+   </article>
+  </section>
+
+  <section id="cronograma" class="vista" aria-label="Cronograma" hidden>
+   <div class="titulo-vista"><h1>Cronograma de ejecución</h1><p>Ventanas de control +20, prelaciones y liberaciones del programa maestro.</p></div>
+   <div class="kpis plan-kpis" id="plan-kpis"></div>
+   <article class="panel">
+    <div class="panel-head"><div><h2>Programa maestro</h2><p id="gantt-total"></p></div><label class="control">Filtrar<select id="gantt-filtro"><option value="">Paquetes e hitos</option><option value="hitos">Solo hitos</option><option value="actual">Activos al corte</option></select></label></div>
+    <div id="gantt" class="scroll gantt" aria-label="Diagrama de Gantt"></div>
+   </article>
+   <article class="panel ancho"><h2>Restricciones de la línea base</h2><div class="scroll"><table class="tabla"><thead><tr><th>Restricción</th><th>Objetivo</th><th>Responsable propuesto</th><th>Condición de cierre</th></tr></thead><tbody id="restricciones-lista"></tbody></table></div></article>
+  </section>
+
+  <section id="partidas" class="vista" aria-label="Partidas" hidden>
+   <div class="titulo-vista"><h1>Partidas de obra</h1><p>Ajuste 03 · Cantidades, ventanas de ejecución y contraste al corte.</p></div>
+   <article class="panel">
+    <div class="panel-head filtros">
+     <label class="control buscar">Buscar partida<input id="buscar" type="search" placeholder="Número, código o descripción"></label>
+     <label class="control">Capítulo<select id="buscar-cap"><option value="">Todos los capítulos</option></select></label>
+    </div>
+    <p class="nota" id="partidas-total"></p>
+    <div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Descripción</th><th class="numero">Cantidad base</th><th class="numero">Plan al corte</th><th class="numero">Real al corte</th><th></th></tr></thead><tbody id="partidas-lista"></tbody></table></div>
+    <button class="boton secundario" type="button" id="partidas-mas">Ver más partidas</button>
+   </article>
+  </section>
+
+  <section id="diario" class="vista" aria-label="Diario de obra" hidden>
+   <div class="titulo-vista"><h1>Diario de obra</h1><p id="diario-intro">Registra la cantidad ejecutada durante la jornada.</p></div>
+   <div class="rejilla diario-rejilla">
+    <article class="panel">
+     <div class="panel-head"><div><h2 id="diario-titulo">Medición de la jornada</h2><p id="diario-estado"></p></div></div>
+     <p id="diario-lectura" class="nota" hidden>Tu cuenta tiene acceso de consulta a los partes del hospital.</p>
+     <form id="medicion-form">
+      <div class="form-campos"><label class="control">Capítulo<select id="medicion-cap"><option value="">Todos los capítulos</option></select></label>
+      <label class="control">Buscar en las partidas<input id="medicion-buscar" type="search" placeholder="Número o descripción"></label></div>
+      <label class="control">Partida<select id="medicion-partida" required></select></label>
+      <p id="medicion-detalle" class="nota"></p>
+      <div class="form-campos cantidad-evidencia">
+       <label class="control">Cantidad de la jornada <span id="medicion-unidad"></span><input id="medicion-cantidad" type="number" min="0" step="any" inputmode="decimal" required placeholder="0,00"></label>
+       <label class="control">Evidencia de la partida<input id="medicion-evidencia" maxlength="180" placeholder="Acta, folio o foto"></label>
+      </div>
+      <button type="submit" class="boton secundario" id="medicion-anadir">Añadir medición</button>
+     </form>
+    </article>
+    <article class="panel contraste" aria-live="polite">
+     <h2>Contraste de la partida</h2><p id="contraste-titulo" class="nota">Selecciona una partida para ver sus cantidades.</p>
+     <div id="contraste-lectura"></div>
+     <div id="contraste-jornada"></div>
+    </article>
+   </div>
+
+   <article class="panel ancho">
+    <h2>Partidas de la jornada</h2><div id="mediciones-draft"></div>
+    <div class="form-campos">
+     <label class="control">Estado del parte<select id="parte-estado"><option value="borrador">Borrador</option><option value="validado">Validado</option><option value="sin-produccion">Sin producción</option></select></label>
+     <label class="control">Referencia del parte<input id="parte-evidencia" maxlength="180" placeholder="Número de acta o referencia de campo"></label>
+    </div>
+    <div class="form-campos dos-textos">
+     <label class="control">Actividades y ubicación<textarea id="parte-nota" rows="3" maxlength="2400" placeholder="Describe el frente y las actividades de la jornada."></textarea></label>
+     <label class="control">Incidencias y restricciones<textarea id="parte-incidencias" rows="3" maxlength="2400" placeholder="Registra los bloqueos o decisiones de campo."></textarea></label>
+    </div>
+    <div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
+   </article>
+  </section>
+
+  <section id="reportes" class="vista" aria-label="Reportes" hidden>
+   <div class="titulo-vista"><h1>Reportes de avance</h1><p>Documentos de obra en formato ADDISON.</p></div>
+   <article class="panel">
+    <div class="panel-head"><div><h2>Vista de impresión</h2><p id="reporte-rango"></p></div><div class="acciones-reporte">
+     <label class="control">Tipo de reporte<select id="reporte-tipo"><option value="diario">Diario</option><option value="semanal">Semanal</option></select></label>
+     <button class="boton primario" id="reporte-imprimir" type="button">Imprimir o guardar PDF</button>
+    </div></div>
+    <div id="reporte-vista" class="documento-marco"></div>
+   </article>
+   <article class="panel ancho"><h2>Partes guardados</h2><div id="partes-lista"></div></article>
+  </section>
+ </main>
+</div>
+<div class="mensaje" id="mensaje" role="status" hidden></div>
+<script>
+(() => {
+  if(!window.HCTG_ACCESO)return;
+  document.getElementById('estado-acceso').hidden=true;
+  document.getElementById('hctg-contenido').hidden=false;
+  document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
+  for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-app.js']){
+    const script=document.createElement('script');
+    script.src=archivo;
+    script.async=false;
+    document.head.appendChild(script);
+  }
+})();
+</script>
+</body>
+</html>
+
