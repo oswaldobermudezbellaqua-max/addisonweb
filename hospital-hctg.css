@@ -106,3 +106,31 @@ body.imprime-gestion #gestion>:not(#gestion-documento){display:none!important}bo
 @media print{#curva-informe{height:41mm}.curva-documento{break-inside:avoid}}
 @media print{.fotos-informe figure{break-inside:avoid}.fotos-informe img{height:54mm}.fotos-informe figcaption{font-size:9pt}.fotos-informe{gap:3mm}.registro-reporte h2{break-after:avoid}@page{size:A4;margin:13mm}body{background:#fff;color:#111;font-size:10pt}.sidebar,.barra,.vista:not(#reportes),#reportes>.titulo-vista,#reportes>.panel:not(:first-of-type),#reportes .panel-head,.mensaje,.salto{display:none!important}.aplicacion,main{display:block;margin:0;padding:0;width:100%}#reportes{display:block!important}#reportes>.panel{display:block!important;margin:0!important;padding:0!important;border:0!important}.documento,.documento-marco{max-width:none;margin:0;padding:0;box-shadow:none;background:#fff}.documento .scroll{overflow:visible}.documento .tabla{min-width:0}.doc-cab,.doc-kpis div,.documento th{print-color-adjust:exact;-webkit-print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}.doc-marca img{max-height:48px}}
 
+/* La etiqueta visible crece con el texto. El select mantiene su interacción nativa. */
+#partidas .filtros{align-items:start}
+.selector-legible{position:relative;display:block;min-width:0}
+.selector-valor{display:block;min-height:40px;padding:8px 30px 8px 10px;border:1px solid #c5d0d9;border-radius:8px;background:#fff;color:var(--ink);font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.selector-legible::after{content:"";position:absolute;right:12px;top:50%;border:5px solid transparent;border-top-color:#42627a;transform:translateY(-25%);pointer-events:none}
+.control .selector-legible select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.selector-legible:focus-within .selector-valor{outline:3px solid #c18a0b;outline-offset:2px}
+@media(forced-colors:active){
+ .selector-valor{border-color:ButtonText}
+ .selector-legible::after{border-top-color:ButtonText}
+ .selector-legible:focus-within .selector-valor{outline-color:Highlight}
+}
+.partida-enlace{max-width:100%;overflow-wrap:anywhere;padding:0;border:0;background:none;color:var(--blue);font-weight:650;text-align:left;text-decoration:underline;text-underline-offset:2px}
+.ficha-partida{box-sizing:border-box;width:min(44rem,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:clamp(14px,4vw,24px);border:1px solid var(--line);border-radius:var(--radius);color:var(--ink);background:var(--white);overflow:auto;overflow-wrap:anywhere}
+.ficha-partida::backdrop{background:#0a203399}
+.ficha-partida-encabezado{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+#ficha-partida-descripcion{margin:14px 0;font-size:1rem;line-height:1.55}
+.ficha-partida-cantidades{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px;margin:0}
+.ficha-partida-cantidades div{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ficha-partida-cantidades dt{font-size:.875rem;color:var(--muted)}
+.ficha-partida-cantidades dd{margin:4px 0 0;font-weight:700}
+
+.cierre-partida{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.cierre-partida p:first-child{font-weight:700;overflow-wrap:anywhere}
+.cierre-partida p+p{margin-top:3px}
+.estado-partida-tabla{display:block;margin-top:3px;white-space:normal}
+.estado-partida-tabla.cerrada{color:var(--teal);font-weight:650}
+.reporte-estado-partida{display:block;margin-top:3px}

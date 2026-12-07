@@ -7,7 +7,7 @@
 <meta name="description" content="Centro de Control de planificación y avance de obra del Centro de Imagenología del Hospital HCTG de CVG.">
 <title>Centro de Control de Obra · HCTG | ADDISON</title>
 <link rel="icon" href="hospital-hctg-addison.png">
-<link rel="stylesheet" href="hospital-hctg.css">
+<link rel="stylesheet" href="hospital-hctg.css?v=145">
 <script>
 (() => {
   function leer(clave) {
@@ -150,7 +150,7 @@
    </div>
    <ol class="guia-pasos">
     <li class="panel"><h2>Planifica la jornada</h2><p>En Plan diario, verifica qué tareas están previstas, cuáles se reportaron y cuáles están disponibles por prelaciones. En Cronograma, abre un paquete para ver sus dependencias y condiciones de liberación.</p><a class="enlace" href="#plan-diario">Abrir Plan diario</a> <a class="enlace" href="#cronograma">Abrir Cronograma</a></li>
-    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición. Si el metrado supera la base, el excedente aparece en el renglón 13.01.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
+    <li class="panel"><h2>Registra lo ejecutado</h2><p>Elige la fecha, agrega las partidas con sus cantidades del día y adjunta fotos si las tienes. En Partidas puedes revisar el código, la unidad y el acumulado de cada medición. Si el metrado alcanza la cantidad contratada, la partida sigue abierta hasta que confirmes el cierre en un parte validado. Usa «Reabrir partida» si queda trabajo adicional.</p><a class="enlace" href="#diario">Abrir Diario de obra</a> <a class="enlace" href="#partidas">Abrir Partidas</a></li>
     <li class="panel"><h2>Confirma y compara el avance</h2><p>Revisa la estimación del parte abierto. Al guardarlo como Validado, su avance se incorpora a la línea roja. Usa el Gantt para ver cuándo está programado cada paquete y la Curva S para compararlo con el plan.</p><a class="enlace" href="#gantt-curva">Abrir Diagrama Gantt y Curva S</a> <a class="enlace" href="#resumen">Abrir Resumen</a></li>
     <li class="panel"><h2>Registra procura y gastos</h2><p>Carga los requerimientos, compras y gastos de la obra. Consulta las solicitudes pendientes mientras planificas la jornada.</p><a class="enlace" href="#gestion">Abrir Procura y gastos</a></li>
     <li class="panel"><h2>Emite el reporte y guarda el respaldo</h2><p>En Reportes, selecciona la vista diaria o semanal y usa Imprimir o guardar PDF. Los partes se guardan en este navegador. Usa Respaldo de registros en el menú para trasladarlos a otro equipo.</p><a class="enlace" href="#reportes">Abrir Reportes</a></li>
@@ -162,7 +162,7 @@
    <article class="panel">
     <div class="panel-head filtros">
      <label class="control buscar">Buscar partida<input id="buscar" type="search" placeholder="Número, código o descripción"></label>
-     <label class="control">Capítulo<select id="buscar-cap"><option value="">Todos los capítulos</option></select></label>
+     <label class="control">Capítulo<span class="selector-legible"><span class="selector-valor" aria-hidden="true">Todos los capítulos</span><select id="buscar-cap"><option value="">Todos los capítulos</option></select></span></label>
     </div>
     <p class="nota" id="partidas-total"></p>
     <div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Descripción</th><th class="numero">Cantidad base</th><th class="numero">Plan al corte</th><th class="numero">Real al corte</th><th></th></tr></thead><tbody id="partidas-lista"></tbody></table></div>
@@ -186,10 +186,14 @@
      <div class="panel-head"><div><h2 id="diario-titulo">Medición de la jornada</h2><p id="diario-estado"></p></div></div>
      <p id="diario-lectura" class="nota" hidden>Tu cuenta tiene acceso de consulta a los partes del hospital.</p>
      <form id="medicion-form">
-      <div class="form-campos"><label class="control">Capítulo<select id="medicion-cap"><option value="">Todos los capítulos</option></select></label>
+      <div class="form-campos"><label class="control">Capítulo<span class="selector-legible"><span class="selector-valor" aria-hidden="true">Todos los capítulos</span><select id="medicion-cap"><option value="">Todos los capítulos</option></select></span></label>
       <label class="control">Buscar en las partidas<input id="medicion-buscar" type="search" placeholder="Número o descripción"></label></div>
-      <label class="control">Partida<select id="medicion-partida" required></select></label>
+      <label class="control">Partida<span class="selector-legible"><span class="selector-valor" aria-hidden="true">Selecciona la partida</span><select id="medicion-partida" required></select></span></label>
       <p id="medicion-detalle" class="nota"></p>
+      <div class="cierre-partida" id="medicion-cierre" hidden>
+       <div><p id="medicion-estado-partida" role="status"></p><p id="medicion-cierre-nota" class="nota"></p></div>
+       <button type="button" id="medicion-cambiar-estado" class="boton secundario">Cerrar partida</button>
+      </div>
       <div class="form-campos">
        <label class="control">Cantidad de la jornada <span id="medicion-unidad"></span><input id="medicion-cantidad" type="number" min="0" step="any" inputmode="decimal" required placeholder="0,00"></label>
       </div>
@@ -287,6 +291,23 @@
   </section>
  </main>
 </div>
+<dialog class="ficha-partida" id="ficha-partida" aria-labelledby="ficha-partida-titulo" aria-describedby="ficha-partida-descripcion">
+ <header class="ficha-partida-encabezado">
+  <h2 id="ficha-partida-titulo">Detalle de partida</h2>
+  <form method="dialog"><button type="submit" class="boton secundario" autofocus>Cerrar</button></form>
+ </header>
+ <p id="ficha-partida-meta" class="nota"></p>
+ <p id="ficha-partida-descripcion"></p>
+ <dl class="ficha-partida-cantidades">
+  <div><dt>Cantidad contratada</dt><dd id="ficha-partida-base"></dd></div>
+  <div><dt>Plan al corte</dt><dd id="ficha-partida-plan"></dd></div>
+  <div><dt>Real al corte</dt><dd id="ficha-partida-real"></dd></div>
+ </dl>
+ <div class="cierre-partida">
+  <div><p id="ficha-estado-partida"></p><p class="nota" id="ficha-cierre-nota"></p></div>
+  <button type="button" id="ficha-cambiar-estado" class="boton secundario">Cerrar partida</button>
+ </div>
+</dialog>
 <div class="mensaje" id="mensaje" role="status" hidden></div>
 <script>
 (() => {
@@ -296,7 +317,7 @@
   document.getElementById('usuario-hctg').textContent='Sesión ADDISON · '+HCTG_ACCESO.usuario;
   for(const archivo of ['hospital-hctg-datos.js','hospital-hctg-modelo.js','hospital-hctg-plan.js','hospital-hctg-curva.js','hospital-hctg-gestion-datos.js','hospital-hctg-gestion.js','hospital-hctg-app.js']){
     const script=document.createElement('script');
-    script.src=archivo;
+    script.src=['hospital-hctg-modelo.js','hospital-hctg-app.js'].includes(archivo)?archivo+'?v=145':archivo;
     script.async=false;
     document.head.appendChild(script);
   }

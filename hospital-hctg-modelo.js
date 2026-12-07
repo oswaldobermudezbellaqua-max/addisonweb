@@ -61,15 +61,19 @@
   }
 
   function estadoAl(registros,fecha,excluirFecha=false){
-    const cantidades=new Map();
+    const cantidades=new Map(), estadosPartida=new Map();
     let partes=0;
     for(const r of registros){
       if(!cuenta(r)||(excluirFecha?r.fecha>=fecha:r.fecha>fecha))continue;
       partes++;
+      for(const cambio of r.estadosPartida||[]){
+        const anterior=estadosPartida.get(cambio.id);
+        if(!anterior||anterior.fecha<r.fecha)estadosPartida.set(cambio.id,{estado:cambio.estado,fecha:r.fecha});
+      }
       for(const m of r.mediciones) cantidades.set(m.id,redondear((cantidades.get(m.id)||0)+m.qty));
     }
     const avance=partidas.reduce((s,p)=>s+credito(p,cantidades.get(p.id)||0),0);
-    return {cantidades,partes,real:partes?Math.min(avance,1):null};
+    return {cantidades,estadosPartida,partes,real:partes?Math.min(avance,1):null};
   }
   function semana(fecha){
     const dia=new Date(fecha).getUTCDay();
@@ -92,10 +96,16 @@
     const tareas=r.tareas===undefined?[]:r.tareas;
     if(!Array.isArray(tareas)||tareas.length>programa.length||new Set(tareas).size!==tareas.length||
       (tareas.length&&tareas.some(id=>!tareasSinMetrado(r.fecha).some(p=>p.id===id))))throw Error('Revisa las tareas sin metrado seleccionadas para la jornada.');
+    const estadosPartida=r.estadosPartida===undefined?[]:r.estadosPartida;
+    if(!Array.isArray(estadosPartida)||estadosPartida.length>partidas.length||
+      estadosPartida.some(c=>!porId.has(c?.id)||!['abierta','cerrada'].includes(c.estado))||
+      new Set(estadosPartida.map(c=>c.id)).size!==estadosPartida.length)throw Error('Revisa los cambios de estado de las partidas.');
     const fotos=normalizarFotos(r.fotos);
     if(programaCumplido&&!calendario.get(r.fecha)?.programado)throw Error('Esa fecha no tiene una prioridad del programa que confirmar.');
-    if(r.estado==='validado'&&!r.mediciones.length&&!hitos.length&&!tareas.length&&!programaCumplido)
-      throw Error('Añade una medición o confirma una tarea, un hito o la prioridad del programa diario.');
+    if(r.estado==='validado'&&!r.mediciones.length&&!hitos.length&&!tareas.length&&!programaCumplido&&!estadosPartida.length)
+      throw Error('Añade una medición o confirma una tarea, un hito, la prioridad o el estado de una partida.');
+    if(r.estado==='sin-produccion'&&estadosPartida.length)
+      throw Error('Para aplicar el cambio de estado de una partida, guarda el parte como «Validado».');
     if(r.estado==='sin-produccion'&&(hitos.length||tareas.length||programaCumplido))
       throw Error('Para acreditar una tarea, hito o prioridad, guarda el parte como «Validado».');
     if(r.estado==='sin-produccion'&&(r.mediciones.length||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo en Actividades o Incidencias.');
@@ -113,6 +123,7 @@
     if(hitos.length)parte.hitos=[...hitos].sort();
     if(tareas.length)parte.tareas=[...tareas].sort();
     if(programaCumplido)parte.programaCumplido=true;
+    if(estadosPartida.length)parte.estadosPartida=estadosPartida.map(({id,estado})=>({id,estado})).sort((a,b)=>a.id.localeCompare(b.id));
     return {parte,fotos};
   }
   function validarHitos(registros){

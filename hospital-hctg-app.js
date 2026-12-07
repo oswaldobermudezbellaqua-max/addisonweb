@@ -34,7 +34,14 @@
     if(guardados)precios=normalizarPrecios(JSON.parse(guardados));
   }catch{}
   const capOptions=datos.capitulos.map(c=>'<option value="'+c.id+'">'+c.id+' · '+esc(c.nombre)+'</option>').join('');
-  for(const id of ['buscar-cap','medicion-cap'])el(id).insertAdjacentHTML('beforeend',capOptions);
+  function reflejarSeleccion(id){
+    const select=el(id);
+    select.previousElementSibling.textContent=select.selectedOptions[0]?.textContent||'Selecciona la partida';
+  }
+  for(const id of ['buscar-cap','medicion-cap']){
+    el(id).insertAdjacentHTML('beforeend',capOptions);
+    reflejarSeleccion(id);
+  }
   el('fecha').value=fecha;
   for(const id of ['periodo-desde','periodo-hasta'])el(id).min=info.inicio;
   el('periodo-desde').value=periodo.desde;
@@ -328,6 +335,54 @@
       '</tbody></table></div>':'<p class="jornada-vacia">Sin excedentes validados a la fecha de corte.</p>';
   }
 
+  function estadoEjecucion(p,total,evento){
+    const cerrada=evento?.estado==='cerrada';
+    const excedente=M.variacion(p,total).excedente;
+    const baseAlcanzada=total>=p.qty-1e-8;
+    const texto=cerrada?'Cerrada el '+fechaFmt(evento.fecha,true):
+      evento?'Abierta · reabierta el '+fechaFmt(evento.fecha,true):total>0?'Abierta · en ejecución':'Abierta';
+    const metrado=excedente>0?'Cantidad contratada superada':
+      baseAlcanzada?'Cantidad contratada alcanzada':total>0?'Metrado registrado':'';
+    const detalle=metrado?metrado+' · '+pct(total/p.qty)+' sobre la base':'';
+    return {cerrada,baseAlcanzada,texto,detalle};
+  }
+  function estadoEditado(id,previo){
+    const cambio=edicion.estadosPartida?.find(c=>c.id===id);
+    return cambio?{estado:cambio.estado,fecha}:previo.estadosPartida.get(id);
+  }
+  function cambioSinValidar(id){
+    const parte=vigente();
+    const guardado=parte?.estado==='validado'?parte.estadosPartida?.find(c=>c.id===id):null;
+    return edicion.estadosPartida?.find(c=>c.id===id)?.estado!==guardado?.estado;
+  }
+  function mostrarCierre(prefijo,p,total,evento,pendiente=false){
+    const estado=estadoEjecucion(p,total,evento);
+    const boton=el(prefijo+'-cambiar-estado');
+    el(prefijo+'-estado-partida').textContent=estado.texto;
+    el(prefijo+'-cierre-nota').textContent=[
+      estado.detalle,
+      pendiente?'Cambio de estado pendiente de validar en el parte.':
+        !estado.cerrada&&estado.baseAlcanzada?'Confirma el cierre cuando termine la ejecución.':''
+    ].filter(Boolean).join(' · ');
+    boton.textContent=estado.cerrada?'Reabrir partida':'Cerrar partida';
+    boton.hidden=!puedeCargar||!hoyValido();
+    boton.disabled=guardarEnCurso;
+  }
+  function cambiarEstadoPartida(p){
+    if(!p||!puedeCargar||!hoyValido()||guardarEnCurso)return;
+    const previo=M.estadoAl(registros,fecha,true);
+    const anterior=previo.estadosPartida.get(p.id)?.estado||'abierta';
+    const actual=estadoEditado(p.id,previo)?.estado||'abierta';
+    const siguiente=actual==='cerrada'?'abierta':'cerrada';
+    const guardado=vigente()?.estado==='validado'&&vigente().estadosPartida?.some(c=>c.id===p.id);
+    const eventos=(edicion.estadosPartida||[]).filter(c=>c.id!==p.id);
+    if(siguiente!==anterior||guardado)eventos.push({id:p.id,estado:siguiente});
+    edicion.estadosPartida=eventos;
+    sucio=true;
+    contraste();
+    aviso(cambioSinValidar(p.id)?'Cambio registrado en el parte. Guárdalo como Validado para aplicarlo.':'Cambio cancelado en el parte.');
+  }
+
   function partidasView(){
     const list=buscarPartidas(el('buscar').value,el('buscar-cap').value);
     const estado=M.estadoAl(registros,fecha);
@@ -335,11 +390,29 @@
     el('partidas-mas').hidden=list.length<=listaLimite;
     el('partidas-lista').innerHTML=list.slice(0,listaLimite).map(p=>{
       const q=estado.cantidades.get(p.id)||0;
-      return '<tr><td class="id">'+p.id+'<br><small>'+esc(p.codigo)+'</small></td><td>'+esc(p.nombre)+'<br><small>'+p.paquete+' · '+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin)+'</small></td>'+
+      const ejecucion=estadoEjecucion(p,q,estado.estadosPartida.get(p.id));
+      const estadoVisible=ejecucion.cerrada?ejecucion.texto:ejecucion.detalle?[ejecucion.texto,ejecucion.detalle].join(' · '):ejecucion.texto;
+      return '<tr><td class="id">'+p.id+'<br><small>'+esc(p.codigo)+'</small></td><td><button type="button" class="partida-enlace" aria-haspopup="dialog" data-ver-partida="'+p.id+'">'+esc(p.nombre)+'</button><br><small>'+p.paquete+' · '+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin)+'</small><small class="estado-partida-tabla'+(ejecucion.cerrada?' cerrada':'')+'">'+esc(estadoVisible)+'</small></td>'+
         '<td class="numero">'+qFmt(p,p.qty)+'</td><td class="numero">'+qFmt(p,M.planCantidad(p,fecha))+'</td><td class="numero">'+(estado.partes?qFmt(p,q):'—')+'</td>'+
         '<td><button type="button" class="boton secundario" data-partida="'+p.id+'">Medir</button></td></tr>';
     }).join('')||'<tr><td colspan="6">No hay partidas que coincidan.</td></tr>';
     variacionAl(estado);
+  }
+  function verPartida(id){
+    const p=porId.get(id);
+    if(!p)return;
+    const estado=M.estadoAl(registros,fecha);
+    el('ficha-partida-titulo').textContent='Partida '+p.id;
+    el('ficha-partida-meta').textContent=p.codigo+' · '+p.paquete+' · '+fechaFmt(p.inicio)+' al '+fechaFmt(p.fin);
+    el('ficha-partida-descripcion').textContent=p.nombre;
+    el('ficha-partida-base').textContent=qFmt(p,p.qty);
+    el('ficha-partida-plan').textContent=qFmt(p,M.planCantidad(p,fecha));
+    el('ficha-partida-real').textContent=estado.partes?qFmt(p,estado.cantidades.get(id)||0):'Pendiente';
+    const borrador=edicion?.fecha===fecha;
+    const evento=borrador?estadoEditado(id,M.estadoAl(registros,fecha,true)):estado.estadosPartida.get(id);
+    mostrarCierre('ficha',p,estado.cantidades.get(id)||0,evento,borrador&&cambioSinValidar(id));
+    el('ficha-cambiar-estado').dataset.id=id;
+    el('ficha-partida').showModal();
   }
   function vacia(){
     return {fecha,estado:'borrador',nota:'',incidencias:'',evidencia:'',mediciones:[],actualizado:''};
@@ -369,8 +442,11 @@
     const list=buscarPartidas(el('medicion-buscar').value,el('medicion-cap').value);
     el('medicion-partida').innerHTML='<option value="">Selecciona la partida</option>'+list.map(p=>'<option value="'+p.id+'">'+p.id+' · '+esc(p.nombre)+'</option>').join('');
     el('medicion-partida').value=list.some(p=>p.id===anterior)?anterior:'';
+    reflejarSeleccion('medicion-cap');
+    reflejarSeleccion('medicion-partida');
   }
   function cargarMedicion(){
+    reflejarSeleccion('medicion-partida');
     const previa=edicion?.mediciones.find(m=>m.id===el('medicion-partida').value);
     el('medicion-cantidad').value=previa?.qty??'';
     contraste();
@@ -381,13 +457,15 @@
     for(const id of ['medicion-anadir','medicion-cantidad'])el(id).disabled=!puedeMedir;
     if(!p){
       el('medicion-detalle').textContent='';
+      el('medicion-cierre').hidden=true;
       el('medicion-unidad').textContent='';
       el('contraste-titulo').textContent='Selecciona una partida para ver sus cantidades.';
       el('contraste-lectura').replaceChildren();
       el('contraste-jornada').replaceChildren();
       return;
     }
-    const prev=M.estadoAl(registros,fecha,true).cantidades.get(p.id)||0;
+    const previo=M.estadoAl(registros,fecha,true);
+    const prev=previo.cantidades.get(p.id)||0;
     const entrada=el('medicion-cantidad');
     entrada.removeAttribute('max');
     if(p.metodo==='Hito'){
@@ -401,12 +479,14 @@
     const valido=Number.isFinite(sugerido)&&sugerido>=0&&(entrada.max===''||sugerido<=Number(entrada.max)+1e-8);
     const previsto=M.planCantidad(p,fecha);
     const cambio=valido?M.variacion(p,prev,sugerido):null;
+    el('medicion-cierre').hidden=false;
+    mostrarCierre('medicion',p,cambio?.total??prev+preparado,estadoEditado(p.id,previo),cambioSinValidar(p.id));
     el('medicion-detalle').textContent=p.id+' · '+p.codigo+' · '+p.paquete+' · '+(p.metodo==='Hito'?'Medición por aceptación':'Medición por cantidad');
     el('medicion-unidad').textContent='('+p.unidad+')';
     el('contraste-titulo').textContent=p.id+' · '+p.nombre;
     const mini=(label,value,cls='')=>'<div class="mini '+cls+'"><span>'+label+'</span><b>'+value+'</b></div>';
     el('contraste-lectura').innerHTML='<div class="mini-kpis">'+
-      mini('Cantidad base',qFmt(p,p.qty))+mini('Plan al corte',qFmt(p,previsto))+
+      mini('Cantidad contratada',qFmt(p,p.qty))+mini('Plan al corte',qFmt(p,previsto))+
       mini('Acumulado validado anterior',qFmt(p,prev))+mini('Ejecutado en la jornada',valido?qFmt(p,sugerido):'—')+
       mini('Nuevo acumulado',cambio?qFmt(p,cambio.total,9):'—','resalta')+
       mini('Avance sobre la base',cambio?pct(Math.min(1,cambio.total/p.qty)):'—')+'</div>';
@@ -567,12 +647,21 @@
       if(evidencia)a.evidencias.add(evidencia);
       avances.set(m.id,a);
     }
+    const cambiosEstado=enPeriodo.flatMap(r=>(r.estadosPartida||[]).map(c=>({...c,fecha:r.fecha})));
+    const ids=new Set([...avances.keys(),...cambiosEstado.map(c=>c.id)]);
+    for(const [id,cantidad] of estado.cantidades){
+      const ejecucion=estadoEjecucion(porId.get(id),cantidad,estado.estadosPartida.get(id));
+      if(!ejecucion.cerrada&&ejecucion.baseAlcanzada)ids.add(id);
+    }
     const conReferencias=[...avances.values()].some(a=>a.evidencias.size);
-    const tablaAv=[...avances].sort(([a],[b])=>a.localeCompare(b)).map(([id,a])=>{
-      const p=porId.get(id), acumulado=estado.cantidades.get(id)||0, programado=M.planCantidad(p,rango.fin);
-      return '<tr><td><b>'+id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,a.qty)+'</td>'+
+    const tablaAv=[...ids].sort().map(id=>{
+      const a=avances.get(id), p=porId.get(id), acumulado=estado.cantidades.get(id)||0, programado=M.planCantidad(p,rango.fin);
+      const ejecucion=estadoEjecucion(p,acumulado,estado.estadosPartida.get(id));
+      const datosEstado='<small class="reporte-estado-partida"><b>'+esc(ejecucion.texto)+'</b><br>Cantidad contratada: '+qFmt(p,p.qty)+
+        (ejecucion.detalle?'<br>'+esc(ejecucion.detalle):'')+'</small>';
+      return '<tr><td><b>'+id+'</b> · '+esc(p.nombre)+datosEstado+'</td><td class="numero">'+(a?qFmt(p,a.qty):'—')+'</td>'+
           '<td class="numero">'+qFmt(p,acumulado)+'</td><td class="numero">'+qFmt(p,programado)+'</td>'+
-          (conReferencias?'<td>'+esc([...a.evidencias].join(' · ')||'—')+'</td>':'')+'</tr>';
+          (conReferencias?'<td>'+esc(a?[...a.evidencias].join(' · ')||'—':'—')+'</td>':'')+'</tr>';
     }).join('');
     const variaciones=[...avances].map(([id,a])=>{
       const p=porId.get(id);
@@ -580,6 +669,8 @@
       return incremento>0?'<tr><td><b>'+id+'</b> · '+esc(p.nombre)+'</td><td class="numero">'+qFmt(p,incremento,9)+
         '</td><td class="numero">'+qFmt(p,excedente,9)+'</td></tr>':'';
     }).join('');
+    const cambiosReporte=cambiosEstado.map(c=>'<li>'+fechaFmt(c.fecha)+' · <b>'+esc(c.id)+' · '+
+      (c.estado==='cerrada'?'Cierre confirmado':'Reapertura confirmada')+'</b> · '+esc(porId.get(c.id).nombre)+'</li>').join('');
     const dias=[];
     for(let f=rango.inicio;f<=rango.fin;f=M.sumarDias(f,1)){
       const r=periodo.find(x=>x.fecha===f), p=M.calendario.get(f);
@@ -603,8 +694,9 @@
       '<section class="curva-documento"><h2>Curva S de avance físico al corte</h2><div class="leyenda leyenda-corte"><span class="serie-estimado">Ejecución estimada</span><span class="serie-plan">Línea base de control +20 días</span><span class="serie-real">Real validado</span></div>'+
       '<canvas id="curva-informe" role="img" aria-label="Curva S de ejecución estimada, línea base de control y avance validado al corte"></canvas></section>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
-      '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
-      (variaciones?'<h2>13.01 · Variación por aumento de cantidades</h2><div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Excedente del período</th><th>Excedente acumulado</th></tr></thead><tbody>'+variaciones+'</tbody></table></div>':'')+
+      '<h2>Mediciones validadas y estado de ejecución</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida y estado</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th>'+(conReferencias?'<th>Referencia</th>':'')+'</tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      (cambiosReporte?'<h2>Cierres y reaperturas del período</h2><ul>'+cambiosReporte+'</ul>':'')+
+      (variaciones?'<h2>Metrado ejecutado sobre la cantidad contratada</h2><div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Excedente del período</th><th>Excedente acumulado</th></tr></thead><tbody>'+variaciones+'</tbody></table></div>':'')+
       (renglones?'<h2>Seguimiento de las tareas del día</h2><div class="scroll"><table class="tabla"><thead><tr><th>Actividad</th><th>Estado</th></tr></thead><tbody>'+renglones+'</tbody></table></div>':'')+
       (hitosReporte?'<h2>Hitos validados</h2><ul>'+hitosReporte+'</ul>':'')+
       '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
@@ -667,7 +759,7 @@
   el('gantt-filtro').addEventListener('change',cronograma);
   const filtrar=()=>{listaLimite=35;partidasView();};
   el('buscar').addEventListener('input',filtrar);
-  el('buscar-cap').addEventListener('change',filtrar);
+  el('buscar-cap').addEventListener('change',()=>{reflejarSeleccion('buscar-cap');filtrar();});
   el('partidas-mas').addEventListener('click',()=>{listaLimite+=35;partidasView();});
   el('variacion-cargar').addEventListener('click',()=>el('variacion-archivo').click());
   el('variacion-archivo').addEventListener('change',async e=>{
@@ -682,12 +774,26 @@
       aviso('Precios unitarios importados en este navegador.');
     }catch(error){aviso(error.message,true);}
   });
+  function abrirMedicion(id){
+    if(el('medicion-partida').value!==id){
+      el('medicion-buscar').value='';el('medicion-cap').value='';
+      opciones(id);cargarMedicion();
+    }
+    ir('diario');
+  }
   el('partidas-lista').addEventListener('click',e=>{
+    const detalle=e.target.closest('[data-ver-partida]');
+    if(detalle){verPartida(detalle.dataset.verPartida);return;}
     const id=e.target.closest('[data-partida]')?.dataset.partida;
-    if(!id)return;
-    el('medicion-buscar').value='';el('medicion-cap').value='';
-    opciones(id);cargarMedicion();ir('diario');
+    if(id)abrirMedicion(id);
   });
+  el('ficha-cambiar-estado').addEventListener('click',e=>{
+    const id=e.currentTarget.dataset.id;
+    el('ficha-partida').close();
+    abrirMedicion(id);
+    cambiarEstadoPartida(porId.get(id));
+  });
+  el('medicion-cambiar-estado').addEventListener('click',()=>cambiarEstadoPartida(partidaActual()));
   for(const [id,event] of [['medicion-cap','change'],['medicion-buscar','input']]){
     el(id).addEventListener(event,()=>{opciones();cargarMedicion();});
   }
