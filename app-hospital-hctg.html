@@ -143,7 +143,15 @@
      <label class="control">Actividades y ubicación<textarea id="parte-nota" rows="3" maxlength="2400" placeholder="Describe el frente y las actividades de la jornada."></textarea></label>
      <label class="control">Incidencias y restricciones<textarea id="parte-incidencias" rows="3" maxlength="2400" placeholder="Registra los bloqueos o decisiones de campo."></textarea></label>
     </div>
-    <div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
+    <section class="registro-fotos" aria-labelledby="titulo-fotos">
+ <div class="panel-head"><div><h2 id="titulo-fotos">Registro fotográfico</h2><p class="nota">Las fotos se guardan con el parte y aparecen en el PDF de las jornadas validadas.</p></div>
+  <button class="boton secundario" type="button" id="fotos-adjuntar">Adjuntar fotos</button>
+  <input type="file" id="fotos-archivo" accept="image/*" multiple hidden>
+ </div>
+ <p class="nota" id="fotos-estado" aria-live="polite"></p>
+ <div class="fotos-edicion" id="fotos-lista"></div>
+</section>
+<div class="pie-form"><p class="nota">La curva real usa las mediciones validadas. Confirma «Sin producción» cuando corresponda.</p><button id="parte-guardar" class="boton primario" type="button">Guardar parte</button></div>
    </article>
   </section>
 

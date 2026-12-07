@@ -16,6 +16,7 @@
   const etiquetaEstado=r=>'<span class="estado '+(r?.estado||'pendiente')+'">'+textoEstado(r)+'</span>';
   const deltaClass=n=>n==null?'':n<0?'negativo':n>0?'positivo':'';
   const titulos={resumen:'Resumen de obra',cronograma:'Cronograma de ejecución',partidas:'Partidas de obra',diario:'Diario de obra',reportes:'Reportes de avance'};
+  let loteFotos=null;
   let vista='resumen',fecha=M.hoy(),registros=[],listaLimite=35,imagen=0,edicion=null,sucio=false,guardarEnCurso=false,toastTimer;
   if(fecha<info.inicio)fecha=info.corte;
   const vigente=()=>registros.find(r=>r.fecha===fecha);
@@ -165,6 +166,17 @@
   function abrirParte(){
     const existente=vigente();
     edicion=existente?structuredClone(existente):vacia();
+    const parte=edicion;
+    parte.fotos=existente?null:[];
+    if(existente)M.leerFotos(parte.fecha).then(filas=>{
+      if(edicion!==parte)return;
+      parte.fotos=filas[0]?.fotos||[];
+      if(vista==='diario')diario();
+    }).catch(error=>{
+      if(edicion!==parte)return;
+      parte.errorFotos=error.message;
+      if(vista==='diario')diario();
+    });
     el('parte-estado').value=edicion.estado;
     el('parte-evidencia').value=edicion.evidencia;
     el('parte-nota').value=edicion.nota;
@@ -227,14 +239,76 @@
       '</tbody></table></div>':'<p class="jornada-vacia">Todavía no hay mediciones añadidas para esta jornada.</p>';
     for(const boton of el('mediciones-draft').querySelectorAll('[data-quitar]'))boton.disabled=!puedeCargar;
   }
+  function puedeAdjuntar(){
+    return puedeCargar&&hoyValido()&&Array.isArray(edicion?.fotos)&&loteFotos!==edicion&&!guardarEnCurso;
+  }
+  function fotosVista(){
+    const editables=puedeAdjuntar(), fotos=edicion.fotos;
+    el('fotos-adjuntar').hidden=!puedeCargar;
+    el('fotos-adjuntar').disabled=!editables||fotos.length>=M.maxFotos;
+    el('fotos-estado').textContent=edicion.errorFotos||(loteFotos===edicion?'Preparando las fotos…':
+      fotos===null?'Cargando registro fotográfico…':fotos.length+' de '+M.maxFotos+' fotos de la jornada');
+    const partidasDia=new Set(edicion.mediciones.map(m=>m.id));
+    el('fotos-lista').innerHTML=(fotos||[]).map((foto,i)=>{
+      const codigos=[...new Set([...partidasDia,foto.partida].filter(Boolean))];
+      const opciones='<option value="">General de la jornada</option>'+codigos.map(id=>
+        '<option value="'+esc(id)+'"'+(foto.partida===id?' selected':'')+'>'+esc(id+' · '+porId.get(id).nombre)+'</option>').join('');
+      const bloqueado=editables?'':' disabled';
+      return '<article class="foto-parte" data-foto="'+esc(foto.id)+'"><img src="'+esc(foto.imagen)+'" alt="Foto '+(i+1)+' de la jornada"><div><b>Foto '+(i+1)+'</b>'+
+        '<label class="control">Descripción<input data-pie maxlength="180" value="'+esc(foto.pie)+'" placeholder="Actividad o frente"'+bloqueado+'></label>'+
+        '<label class="control">Partida vinculada<select data-foto-partida'+bloqueado+'>'+opciones+'</select></label>'+
+        (puedeCargar?'<button class="boton secundario" type="button" data-retirar-foto'+bloqueado+'>Quitar foto</button>':'')+'</div></article>';
+    }).join('');
+  }
+  async function prepararFoto(archivo){
+    if(!archivo.size||archivo.size>25*1024*1024||(archivo.type&&!archivo.type.startsWith('image/')))
+      throw Error('Selecciona una imagen de hasta 25 MB.');
+    const url=URL.createObjectURL(archivo);
+    try{
+      const imagen=new Image();
+      imagen.src=url;
+      await imagen.decode();
+      const canvas=document.createElement('canvas');
+      const escala=Math.min(1,1600/Math.max(imagen.naturalWidth,imagen.naturalHeight));
+      canvas.width=Math.max(1,Math.round(imagen.naturalWidth*escala));
+      canvas.height=Math.max(1,Math.round(imagen.naturalHeight*escala));
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(imagen,0,0,canvas.width,canvas.height);
+      for(const calidad of [.84,.72,.60,.48]){
+        const datos=canvas.toDataURL('image/jpeg',calidad);
+        if(datos.startsWith('data:image/jpeg;base64,')&&datos.length<=M.maxImagen)
+          return {id:crypto.randomUUID(),imagen:datos,pie:'',partida:''};
+      }
+      throw Error('No se pudo preparar esta imagen.');
+    }finally{URL.revokeObjectURL(url);}
+  }
   function diario(){
     if(!edicion||edicion.fecha!==fecha)abrirParte();
     el('diario-titulo').textContent='Medición · '+fechaFmt(fecha,true);
     const guardado=vigente();
     el('diario-estado').innerHTML=etiquetaEstado(guardado)+(hoyValido()?'':' · Elige una fecha de obra hasta hoy.');
-    el('parte-guardar').disabled=!puedeCargar||!hoyValido()||guardarEnCurso;
+    el('parte-guardar').disabled=!puedeAdjuntar();
     contraste();
     mediciones();
+    fotosVista();
+  }
+  function fotosReporte(inicio,fin,enPeriodo){
+    const caja=el('reporte-fotos'), boton=el('reporte-imprimir');
+    boton.disabled=enPeriodo.length>0;
+    if(!enPeriodo.length)return;
+    M.leerFotos(inicio,fin).then(filas=>{
+      if(!caja.isConnected)return;
+      const fechas=new Set(enPeriodo.map(p=>p.fecha));
+      const fotos=filas.filter(x=>fechas.has(x.fecha)).flatMap(x=>x.fotos.map((f,i)=>({...f,fecha:x.fecha,numero:i+1})));
+      if(fotos.length){
+        caja.innerHTML='<h2>Registro fotográfico</h2><div class="fotos-informe">'+fotos.map(f=>
+          '<figure><img src="'+esc(f.imagen)+'" alt="Foto '+f.numero+' de obra"><figcaption><b>'+fechaFmt(f.fecha)+' · Foto '+f.numero+
+          (f.partida?' · Partida '+esc(f.partida):'')+'</b>'+(f.pie?'<br>'+esc(f.pie):'')+'</figcaption></figure>').join('')+'</div>';
+        caja.hidden=false;
+      }
+      boton.disabled=false;
+    }).catch(error=>{if(caja.isConnected){caja.hidden=false;caja.textContent=error.message;aviso(error.message,true);}});
   }
   function reporte(){
     const tipo=el('reporte-tipo').value;
@@ -255,7 +329,7 @@
       const a=avances.get(m.id)||{qty:0,evidencias:new Set()};
       a.qty+=m.qty;
       const evidencia=m.evidencia||r.evidencia;
-      if(evidencia)a.evidencias.add(evidencia);
+      a.evidencias.add(evidencia||'Registro fotográfico');
       avances.set(m.id,a);
     }
     const tablaAv=[...avances].sort(([a],[b])=>a.localeCompare(b)).map(([id,a])=>{
@@ -280,7 +354,9 @@
       (enPeriodo.length?' · Avance del período '+pct(estado.real-(previo.real||0)):'')+'</p>'+
       '<h2>Trabajo previsto y estado del parte</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Actividad prevista</th><th>Parte</th><th>Actividades e incidencias</th></tr></thead><tbody>'+dias.join('')+'</tbody></table></div>'+
       '<h2>Mediciones validadas por partida</h2>'+(tablaAv?'<div class="scroll"><table class="tabla"><thead><tr><th>Partida</th><th>Ejecutado en período</th><th>Acumulado real</th><th>Plan al corte</th><th>Evidencia</th></tr></thead><tbody>'+tablaAv+'</tbody></table></div>':'<p>Pendiente de registrar mediciones validadas en el período.</p>')+
+      '<section id="reporte-fotos" class="registro-reporte" hidden></section>'+
       '<div class="doc-pie">SUMINISTROS ADDISON, C.A. · HCTG · FASE 1<br>Fuente del plan y pesos físicos · ADD-HCTG-CTR-01 Rev00 · Ajuste 03</div></div>';
+    fotosReporte(rango.inicio,rango.fin,enPeriodo);
     el('partes-lista').innerHTML=registros.length?'<div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Estado</th><th>Partidas</th><th>Referencia</th><th></th></tr></thead><tbody>'+
       registros.slice().reverse().map(r=>'<tr><td><b>'+fechaFmt(r.fecha,true)+'</b></td><td>'+etiquetaEstado(r)+'</td><td>'+r.mediciones.length+'</td><td>'+esc(r.evidencia||'—')+
         '</td><td><button class="boton secundario" type="button" data-abrir-parte="'+r.fecha+'">Abrir parte</button></td></tr>').join('')+
@@ -295,6 +371,7 @@
   }
   function cambiarFecha(f){
     if(!M.fechaValida(f)||f<info.inicio){el('fecha').value=fecha;aviso('Elige una fecha desde el inicio de la obra.',true);return false;}
+    if(f!==fecha&&loteFotos===edicion){el('fecha').value=fecha;aviso('Espera a que se preparen las fotos.',true);return false;}
     if(f!==fecha&&sucio&&!confirm('Hay cambios sin guardar en esta jornada. ¿Cambiar de fecha?')){el('fecha').value=fecha;return false;}
     if(f!==fecha){
       fecha=f;el('fecha').value=f;abrirParte();opciones();
@@ -333,7 +410,7 @@
     const entrada={id:p.id,qty:q,evidencia:el('medicion-evidencia').value.trim()};
     edicion.mediciones=edicion.mediciones.filter(m=>m.id!==p.id).concat(entrada).sort((a,b)=>a.id.localeCompare(b.id));
     sucio=true;
-    mediciones();contraste();
+    mediciones();contraste();fotosVista();
     aviso('Medición añadida al parte de la jornada.');
   });
   el('mediciones-draft').addEventListener('click',e=>{
@@ -342,18 +419,18 @@
     edicion.mediciones=edicion.mediciones.filter(x=>x.id!==id);
     sucio=true;
     if(el('medicion-partida').value===id)cargarMedicion();
-    mediciones();contraste();
+    mediciones();contraste();fotosVista();
   });
   for(const id of ['parte-estado','parte-evidencia','parte-nota','parte-incidencias'])el(id).addEventListener('input',()=>sucio=true);
   el('parte-guardar').addEventListener('click',async()=>{
-    if(!puedeCargar||!hoyValido()||guardarEnCurso)return;
+    if(!puedeAdjuntar())return;
     const i=el('medicion-cantidad'), seleccion=partidaActual();
     const cantidadAñadida=edicion.mediciones.find(x=>x.id===seleccion?.id);
     if(i.value!==''&&i.valueAsNumber!==cantidadAñadida?.qty){
       aviso('Añade la medición escrita antes de guardar el parte.',true);return;
     }
     const seleccionado=fecha;
-    guardarEnCurso=true;el('parte-guardar').disabled=true;
+    guardarEnCurso=true;diario();
     try{
       const resultado=await M.guardar({...edicion,estado:el('parte-estado').value,
         evidencia:el('parte-evidencia').value,nota:el('parte-nota').value,incidencias:el('parte-incidencias').value},edicion.actualizado);
@@ -364,14 +441,52 @@
     finally{guardarEnCurso=false;render();}
   });
   el('reporte-tipo').addEventListener('change',reporte);
-  el('reporte-imprimir').addEventListener('click',()=>window.print());
+  el('reporte-imprimir').addEventListener('click',async()=>{
+    const caja=el('reporte-fotos');
+    if(el('reporte-imprimir').disabled)return;
+    try{await Promise.all([...caja.querySelectorAll('img')].map(img=>img.decode()));}
+    catch{aviso('Hay una foto que no se puede abrir. Revisa el registro fotográfico.',true);return;}
+    if(vista==='reportes'&&caja.isConnected)window.print();
+  });
   el('partes-lista').addEventListener('click',e=>{
     const f=e.target.closest('[data-abrir-parte]')?.dataset.abrirParte;
     if(f&&cambiarFecha(f))ir('diario');
   });
+  el('fotos-adjuntar').addEventListener('click',()=>{if(puedeAdjuntar())el('fotos-archivo').click();});
+  el('fotos-archivo').addEventListener('change',async e=>{
+    const archivos=[...e.target.files];e.target.value='';
+    if(!archivos.length||!puedeAdjuntar())return;
+    const parte=edicion, disponibles=M.maxFotos-parte.fotos.length;
+    loteFotos=parte;diario();
+    let agregadas=0, fallidas=0;
+    try{
+      for(const archivo of archivos.slice(0,disponibles)){
+        try{parte.fotos.push(await prepararFoto(archivo));agregadas++;sucio=true;}
+        catch{fallidas++;}
+      }
+      const limite=archivos.length>disponibles?' Se alcanzó el máximo de '+M.maxFotos+' fotos.':'';
+      const error=fallidas?' No se pudieron abrir '+fallidas+'. Prueba con JPG, PNG o WebP de hasta 25 MB.':'';
+      aviso(agregadas+' foto(s) añadida(s). Guarda el parte para conservarlas.'+limite+error,fallidas>0);
+    }finally{loteFotos=null;render();}
+  });
+  el('fotos-lista').addEventListener('input',e=>{
+    if(!puedeAdjuntar())return;
+    const foto=edicion.fotos.find(f=>f.id===e.target.closest('[data-foto]')?.dataset.foto);
+    if(!foto)return;
+    if(e.target.matches('[data-pie]'))foto.pie=e.target.value;
+    else if(e.target.matches('[data-foto-partida]'))foto.partida=e.target.value;
+    else return;
+    sucio=true;
+  });
+  el('fotos-lista').addEventListener('click',e=>{
+    if(!puedeAdjuntar()||!e.target.closest('[data-retirar-foto]'))return;
+    const id=e.target.closest('[data-foto]')?.dataset.foto;
+    edicion.fotos=edicion.fotos.filter(f=>f.id!==id);
+    sucio=true;fotosVista();
+  });
   el('respaldo-bajar').addEventListener('click',async()=>{
     try{
-      const partes=await M.leer(), data={proyecto:'HCTG-F1-AJUSTE03',version:1,partes};
+      const partes=await M.respaldar(), data={proyecto:'HCTG-F1-AJUSTE03',version:1,partes};
       const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download='HCTG-partes-'+M.hoy()+'.json';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),1500);
@@ -381,7 +496,7 @@
   el('respaldo-archivo').addEventListener('change',async e=>{
     const archivo=e.target.files[0];e.target.value='';
     if(!puedeCargar||!archivo)return;
-    if(sucio){aviso('Guarda la jornada abierta antes de importar el respaldo.',true);return;}
+    if(sucio||loteFotos===edicion||guardarEnCurso){aviso('Guarda la jornada abierta antes de importar el respaldo.',true);return;}
     try{
       const n=await M.importar(JSON.parse(await archivo.text()));
       registros=await M.leer();abrirParte();opciones();render();

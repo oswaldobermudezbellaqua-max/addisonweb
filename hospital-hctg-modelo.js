@@ -16,6 +16,21 @@
   const cuenta=r=>r.estado==='validado'||r.estado==='sin-produccion';
   const redondear=n=>Number(n.toFixed(9));
   const texto=v=>typeof v==='string'?v.trim():null;
+  const maxFotos=10;
+  const maxImagen=600000;
+
+  function normalizarFotos(fotos=[]){
+    if(!Array.isArray(fotos)||fotos.length>maxFotos)throw Error('Puedes guardar hasta '+maxFotos+' fotos por jornada.');
+    const ids=new Set();
+    return fotos.map(f=>{
+      const pie=texto(f?.pie), partida=texto(f?.partida);
+      if(typeof f?.id!=='string'||!/^[a-f0-9-]{36}$/i.test(f.id)||ids.has(f.id)||
+        typeof f.imagen!=='string'||f.imagen.length>maxImagen||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(f.imagen)||
+        pie===null||pie.length>180||partida===null||(partida&&!porId.has(partida)))throw Error('Revisa los archivos y descripciones del registro fotográfico.');
+      ids.add(f.id);
+      return {id:f.id,imagen:f.imagen,pie,partida};
+    });
+  }
 
   function planFecha(fecha,modo='plan'){
     if(fecha<info.inicio)return 0;
@@ -57,19 +72,20 @@
     if([nota,incidencias,evidencia].some(x=>x===null)||nota.length>2400||incidencias.length>2400||evidencia.length>180)throw Error('El contenido del parte supera el límite permitido.');
     if(!Array.isArray(r.mediciones)||r.mediciones.length>partidas.length)throw Error('Listado de mediciones inválido.');
     if(r.estado==='validado'&&!r.mediciones.length)throw Error('Añade una medición o elige «Sin producción».');
-    if(r.estado==='sin-produccion'&&(r.mediciones.length||!evidencia||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo y su referencia.');
+    const fotos=normalizarFotos(r.fotos);
+    if(r.estado==='sin-produccion'&&(r.mediciones.length||(!evidencia&&!fotos.length)||(!nota&&!incidencias)))throw Error('Para confirmar «Sin producción», deja las mediciones vacías e indica el motivo y su evidencia.');
     const repetidas=new Set();
     const mediciones=r.mediciones.map(m=>{
       const p=porId.get(m?.id), e=texto(m?.evidencia);
       if(!p||repetidas.has(p.id)||typeof m.qty!=='number'||!Number.isFinite(m.qty)||m.qty<=0||m.qty>p.qty+tolerancia||!redondear(m.qty))throw Error('Revisa el metrado de la partida '+(m?.id||'seleccionada')+'.');
       if(e===null||e.length>180)throw Error('Revisa la referencia de la partida '+p.id+'.');
-      if(r.estado==='validado'&&!e&&!evidencia)throw Error('Indica la evidencia o referencia para validar la partida '+p.id+'.');
+      if(r.estado==='validado'&&!e&&!evidencia&&!fotos.some(f=>f.partida===p.id))throw Error('Indica la evidencia o referencia para validar la partida '+p.id+'.');
       if(r.estado==='validado'&&p.metodo==='Hito'&&p.qty===1&&Math.abs(m.qty-1)>tolerancia)throw Error('La partida '+p.id+' se acredita al aceptar el hito completo.');
       repetidas.add(p.id);
       return {id:p.id,qty:redondear(m.qty),evidencia:e};
     });
     const actualizado=typeof r.actualizado==='string'?r.actualizado:'';
-    return {fecha:r.fecha,estado:r.estado,nota,incidencias,evidencia,mediciones,actualizado};
+    return {parte:{fecha:r.fecha,estado:r.estado,nota,incidencias,evidencia,mediciones,actualizado},fotos};
   }
   function validarSaldo(registros){
     const cantidades=new Map();
@@ -84,9 +100,13 @@
 
   const db=new Promise((resolve,reject)=>{
     if(!window.indexedDB){reject(Error('El navegador no permite almacenar los partes.'));return;}
-    const solicitud=indexedDB.open('addison-hctg-control-ajuste03',1);
-    solicitud.onupgradeneeded=()=>solicitud.result.createObjectStore('partes',{keyPath:'fecha'});
-    solicitud.onsuccess=()=>resolve(solicitud.result);
+    const solicitud=indexedDB.open('addison-hctg-control-ajuste03',2);
+    solicitud.onupgradeneeded=()=>{
+      const base=solicitud.result;
+      if(!base.objectStoreNames.contains('partes'))base.createObjectStore('partes',{keyPath:'fecha'});
+      if(!base.objectStoreNames.contains('fotos'))base.createObjectStore('fotos',{keyPath:'fecha'});
+    };
+    solicitud.onsuccess=()=>{solicitud.result.onversionchange=()=>solicitud.result.close();resolve(solicitud.result);};
     solicitud.onerror=()=>reject(Error('El navegador no permitió abrir el registro local.'));
     solicitud.onblocked=()=>reject(Error('Cierra otras pestañas de este centro y vuelve a abrirlo.'));
   });
@@ -98,15 +118,39 @@
       req.onerror=()=>reject(Error('No se pudieron leer los partes guardados.'));
     });
   }
-  async function transaccion(operar){
+  async function leerFotos(inicio,fin=inicio){
     const base=await db;
     return new Promise((resolve,reject)=>{
-      const tx=base.transaction('partes','readwrite'), store=tx.objectStore('partes');
+      const req=base.transaction('fotos').objectStore('fotos').getAll(IDBKeyRange.bound(inicio,fin));
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(Error('No se pudieron leer las fotos de la jornada.'));
+    });
+  }
+  async function respaldar(){
+    const base=await db;
+    return new Promise((resolve,reject)=>{
+      const tx=base.transaction(['partes','fotos']), partes=tx.objectStore('partes').getAll(), fotos=tx.objectStore('fotos').getAll();
+      tx.oncomplete=()=>{
+        const porFecha=new Map(fotos.result.map(x=>[x.fecha,x.fotos]));
+        resolve(partes.result.map(p=>({...p,fotos:porFecha.get(p.fecha)||[]})));
+      };
+      tx.onabort=()=>reject(Error('No se pudo preparar el respaldo.'));
+    });
+  }
+  async function transaccion(operar,incluirFotos=false){
+    const base=await db;
+    return new Promise((resolve,reject)=>{
+      const tx=base.transaction(['partes','fotos'],'readwrite'), store=tx.objectStore('partes'), galeria=tx.objectStore('fotos');
       const req=store.getAll();
       let resultado, motivo;
       req.onsuccess=()=>{
-        try{resultado=operar(req.result,store);}
-        catch(e){motivo=e;tx.abort();}
+        const aplicar=fotos=>{
+          try{resultado=operar(req.result,store,galeria,fotos);}
+          catch(e){motivo=e;tx.abort();}
+        };
+        if(!incluirFotos){aplicar([]);return;}
+        const almacenadas=galeria.getAll();
+        almacenadas.onsuccess=()=>aplicar(almacenadas.result);
       };
       tx.oncomplete=()=>resolve(resultado);
       tx.onabort=()=>reject(motivo||Error('El navegador no pudo guardar el parte.'));
@@ -114,34 +158,41 @@
     });
   }
   async function guardar(r,version){
-    const recibido=normalizar(r);
+    const {parte:recibido,fotos}=normalizar(r);
     recibido.actualizado=new Date().toISOString();
-    return transaccion((todos,store)=>{
+    return transaccion((todos,store,galeria)=>{
       const actual=todos.find(x=>x.fecha===recibido.fecha);
       if((actual?.actualizado||'')!==version)throw Error('El parte cambió en otra pestaña. Abre de nuevo la fecha antes de guardar.');
       validarSaldo(todos.filter(x=>x.fecha!==recibido.fecha).concat(recibido));
       store.put(recibido);
+      if(fotos.length)galeria.put({fecha:recibido.fecha,fotos});
+      else galeria.delete(recibido.fecha);
       return recibido;
     });
   }
   async function importar(doc){
     if(doc?.proyecto!=='HCTG-F1-AJUSTE03'||doc.version!==1||!Array.isArray(doc.partes))throw Error('El archivo no corresponde a este Centro de Control.');
     const recibidos=doc.partes.map(normalizar);
-    if(new Set(recibidos.map(r=>r.fecha)).size!==recibidos.length)throw Error('El respaldo tiene fechas duplicadas.');
-    return transaccion((todos,store)=>{
+    if(new Set(recibidos.map(r=>r.parte.fecha)).size!==recibidos.length)throw Error('El respaldo tiene fechas duplicadas.');
+    return transaccion((todos,store,galeria,almacenadas)=>{
       const existentes=new Map(todos.map(r=>[r.fecha,r]));
+      const fotosPorFecha=new Map(almacenadas.map(x=>[x.fecha,x.fotos]));
       const nuevos=[];
-      for(const r of recibidos){
-        const previo=existentes.get(r.fecha);
-        if(previo&&JSON.stringify(previo)!==JSON.stringify(r))throw Error('Existe una versión diferente del '+r.fecha+' en este navegador. El respaldo no se aplicó.');
-        if(!previo)nuevos.push(r);
+      for(const entrada of recibidos){
+        const {parte,fotos}=entrada, previo=existentes.get(parte.fecha);
+        if(previo&&(JSON.stringify(previo)!==JSON.stringify(parte)||
+          JSON.stringify(fotosPorFecha.get(parte.fecha)||[])!==JSON.stringify(fotos)))throw Error('Existe una versión diferente del '+parte.fecha+' en este navegador. El respaldo no se aplicó.');
+        if(!previo)nuevos.push(entrada);
       }
-      validarSaldo(todos.concat(nuevos));
-      for(const r of nuevos)store.put(r);
+      validarSaldo(todos.concat(nuevos.map(x=>x.parte)));
+      for(const {parte,fotos} of nuevos){
+        store.put(parte);
+        if(fotos.length)galeria.put({fecha:parte.fecha,fotos});
+      }
       return nuevos.length;
-    });
+    },true);
   }
 
-  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,credito,estadoAl,semana,cuenta,leer,guardar,importar});
+  window.HCTG=Object.freeze({datos,info,calendario,porId,paquetes,estados,hoy,fechaValida,sumarDias,diasEntre,planFecha,planCantidad,credito,estadoAl,semana,cuenta,leer,leerFotos,respaldar,maxFotos,maxImagen,guardar,importar});
 })();
 
